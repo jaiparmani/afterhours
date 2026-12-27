@@ -1,5 +1,6 @@
+import { createRoom } from "./room.js";
 import { get, save, openDB, dbGet, dbPut } from "./storage.js";
-import { playOrder } from "./order.mjs";
+import { playOrder, makeMix } from "./order.mjs";
 function resetUpcoming() {
   upcoming = playOrder(order, current?.id, settings.shuffle);
 }
@@ -155,6 +156,7 @@ function updateTime() {
   let i = lyricLines.findLastIndex((l) => l.time <= audio.currentTime);
   if (i !== activeLine) {
     activeLine = i;
+    room.refresh();
     document
       .querySelectorAll(".line")
       .forEach((b, j) => b.classList.toggle("current", j === i));
@@ -199,6 +201,14 @@ const label = (t) =>
   "</b><small>" +
   esc(t.artist) +
   "</small></span>";
+const room = createRoom({
+  audio,
+  art,
+  fmt,
+  toast,
+  toggle,
+  lyrics: () => ({ lines: lyricLines, index: activeLine }),
+});
 let spot = 0,
   order = [],
   upcoming = [],
@@ -341,6 +351,7 @@ function render() {
   renderQueue();
 }
 function renderNow() {
+  room.setTrack(current);
   for (let id of ["nowArt", "miniArt"])
     $(id).innerHTML = current ? art(current) : icon("disc-3");
   $("nowTitle").textContent = $("miniTitle").textContent =
@@ -562,6 +573,7 @@ audio.ontimeupdate = audio.ondurationchange = () => {
   $("seek").style.setProperty("--progress", $("seek").value / 10 + "%");
 };
 audio.onended = () => {
+  if (room.ended()) return;
   if (settings.repeat) {
     audio.currentTime = 0;
     start();
@@ -588,6 +600,7 @@ $("queuePanel").onclick = (e) => {
   renderQueue();
 };
 function panel(t) {
+  room.close();
   $("right").hidden = false;
   switchTab(t);
 }
@@ -606,11 +619,16 @@ document.addEventListener("keydown", (e) => {
   )
     return;
   if (e.key === "Escape") {
+    room.close();
     $("right").hidden = true;
     $("closeNav").click();
   }
   if (e.target.matches("input,select")) return;
+  if (e.key.toLowerCase() === "r" && !e.repeat) {
+    $("room").hidden ? room.open() : room.close();
+  }
   if (e.key === "/") {
+    room.close();
     e.preventDefault();
     $("search").focus();
   }
@@ -832,3 +850,47 @@ if ("mediaSession" in navigator) {
     }
   }
 }
+
+let mix = [];
+function remix() {
+  mix = makeMix(tracks, favorites, recent);
+  $("mixInfo").textContent =
+    mix.length +
+    " tracks · Favorites and songs outside your recent history first. " +
+    (queue.length ? "Your queued tracks still take priority." : "");
+  $("mixList").innerHTML = mix
+    .map((t) => '<div class="mixItem">' + art(t) + label(t) + "</div>")
+    .join("");
+  $("mixList").scrollTop = 0;
+}
+$("makeMix").onclick = () => {
+  $("sidebar").classList.remove("open");
+  if (!tracks.length) return $("importDialog").showModal();
+  remix();
+  $("mixDialog").showModal();
+};
+$("remix").onclick = remix;
+$("saveMix").onclick = () => {
+  const p = {
+    id: crypto.randomUUID(),
+    name:
+      "Night mix · " +
+      new Date().toLocaleDateString() +
+      " #" +
+      (playlists.length + 1),
+    ids: mix.map((t) => t.id),
+  };
+  playlists.push(p);
+  persist();
+  $("mixDialog").close();
+  navigate("pl:" + p.id);
+};
+$("playMix").onclick = () => {
+  $("mixDialog").close();
+  order = mix.map((t) => t.id);
+  if (current !== mix[0]) playTrack(mix[0]);
+  else if (audio.paused) start();
+  resetUpcoming();
+  renderQueue();
+  panel("queue");
+};

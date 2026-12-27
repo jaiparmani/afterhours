@@ -9,6 +9,7 @@
     <meta name="theme-color" content="#101012" />
     <title>Afterhours — Music library</title>
     <link rel="stylesheet" href="studio.css" />
+    <link rel="stylesheet" href="room.css" />
   </head>
   <body>
     <aside class="sidebar" id="sidebar">
@@ -23,7 +24,10 @@
       </div>
       <h3>Browse</h3>
       <button data-view="home"><i data-icon="house"></i>Home</button>
-      <button data-view="all"><i data-icon="library-big"></i>All tracks</button>
+      <button id="makeMix"><i data-icon="shuffle"></i>Mix lab</button
+      ><button data-view="all">
+        <i data-icon="library-big"></i>All tracks
+      </button>
       <button data-view="favorites"><i data-icon="heart"></i>Favorites</button>
       <button data-view="recent">
         <i data-icon="history"></i>Recently played
@@ -55,7 +59,9 @@
             aria-label="Search library"
           /><kbd>/</kbd></label
         >
-        <button id="importBtn" title="Add music">
+        <button id="enterRoom" title="Listening room (R)">
+          <i data-icon="disc-3"></i><span>Listening room</span></button
+        ><button id="importBtn" title="Add music">
           <i data-icon="plus"></i><span>Add music</span></button
         ><button id="profile" title="Settings">J</button>
       </header>
@@ -126,6 +132,84 @@
       <div id="lyricPanel"></div>
       <div id="queuePanel"></div>
     </aside>
+    <section id="room" aria-label="Listening room" hidden>
+      <div id="ambient"></div>
+      <div class="roomTop">
+        <span class="kicker"
+          ><i data-icon="audio-lines"></i> Listening room</span
+        >
+        <span id="roomFormat"></span>
+        <button
+          id="exitRoom"
+          title="Close listening room"
+          data-icon="x"
+        ></button>
+      </div>
+      <div class="deck">
+        <button id="platter" aria-label="Play or pause record">
+          <span id="disc"><span id="discLabel"></span></span
+          ><span id="needle"></span>
+        </button>
+        <div class="liner">
+          <h2 id="roomTitle"></h2>
+          <div id="roomArtist"></div>
+          <div class="words">
+            <button id="liveLine"></button><button id="liveNext"></button>
+          </div>
+          <div class="meter">
+            <span id="scopeLabel">Timeline</span><span id="stamp"></span>
+          </div>
+          <div class="wave">
+            <canvas id="scope" width="960" height="140"></canvas
+            ><input
+              type="range"
+              min="0"
+              max="1000"
+              id="scrub"
+              aria-label="Seek in recording"
+            />
+          </div>
+          <div class="rack">
+            <button id="pin" title="Save this timestamp">+ Mark</button>
+            <button id="loop" title="Loop between two timestamps">Set A</button>
+            <select id="speed" aria-label="Playback speed">
+              <option value=".5">0.5×</option>
+              <option value=".75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+            <select id="timer" aria-label="Sleep timer">
+              <option value="off">Sleep off</option>
+              <option value="end">Track end</option>
+              <option value="5">5 min</option>
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+              <option value="60">60 min</option>
+            </select>
+          </div>
+          <div class="readout">
+            <span id="region"></span
+            ><button id="resetLoop" hidden>Cancel A</button
+            ><span id="sleepLeft"></span>
+          </div>
+          <div id="markers"></div>
+        </div>
+      </div>
+    </section>
+    <dialog id="mixDialog">
+      <button class="close" title="Close mix">×</button>
+      <div class="kicker">Mix lab</div>
+      <h2>Your night mix</h2>
+      <p id="mixInfo"></p>
+      <div id="mixTools">
+        <button class="green" id="playMix">Play mix</button
+        ><button id="remix">Remix</button
+        ><button id="saveMix">Save playlist</button>
+      </div>
+      <div id="mixList"></div>
+    </dialog>
     <footer>
       <div class="track">
         <button id="detail" title="Now playing">

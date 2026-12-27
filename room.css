@@ -1,0 +1,354 @@
+#enterRoom {
+  color: #ffac91;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#enterRoom:hover {
+  color: white;
+}
+#room {
+  position: fixed;
+  inset: 0 0 var(--foot);
+  overflow: auto;
+  background: #100f15;
+  z-index: 4;
+  isolation: isolate;
+  padding: 0 5vw 24px;
+  scrollbar-width: thin;
+}
+#ambient {
+  position: fixed;
+  inset: 0 0 var(--foot);
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+#ambient .art {
+  width: 20%;
+  height: 20%;
+  filter: blur(16px) saturate(1.6);
+  transform-origin: top left;
+  transform: scale(5);
+  opacity: 0.48;
+}
+#ambient:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, #100e170d, #0d0b12a3 75%);
+}
+.roomTop,
+.meter,
+.rack,
+.readout,
+#markers,
+#markers span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.roomTop {
+  height: 78px;
+  border-bottom: 1px solid #ffffff20;
+}
+#roomFormat {
+  margin-left: auto;
+  color: #ccc;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+#exitRoom {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #ffffff14;
+}
+.deck {
+  margin: auto;
+  max-width: 1280px;
+  min-height: calc(100dvh - var(--foot) - 110px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 7vw;
+  padding: 24px 0;
+}
+#platter {
+  width: min(100%, 65vh);
+  aspect-ratio: 1;
+  position: relative;
+  justify-self: center;
+  border-radius: 50%;
+  box-shadow: 0 30px 50px #0008;
+  background: #09090c;
+}
+#disc {
+  will-change: transform;
+  position: absolute;
+  inset: 1%;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    #050509 0px,
+    #252529 1px,
+    #101012 2.6px
+  );
+  box-shadow: inset 0 0 0 3px #464247;
+  display: grid;
+  place-items: center;
+}
+#platter:after {
+  content: "";
+  position: absolute;
+  inset: 1%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 15deg,
+    #fff0 0deg,
+    #ffffff19 30deg,
+    #fff0 60deg,
+    #fff0 90deg
+  );
+  mask-image: radial-gradient(transparent 27%, black 28%);
+}
+#discLabel {
+  width: 38%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #121216;
+}
+#discLabel .art {
+  width: 100%;
+  border-radius: 50%;
+}
+#discLabel:after {
+  content: "";
+  position: absolute;
+  width: 3%;
+  aspect-ratio: 1;
+  background: #111;
+  inset: 48.5%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #ffffff70;
+}
+#needle {
+  position: absolute;
+  right: 2%;
+  top: 1%;
+  width: 1.8%;
+  height: 48%;
+  background: linear-gradient(90deg, #85838a, white, #706c71);
+  transform-origin: 50% 0;
+  box-shadow: 5px 4px 9px #0008;
+  rotate: 23deg;
+  z-index: 2;
+}
+#needle:before,
+#needle:after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 410%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(#ccc, #4b4849 58%, #141414 60%);
+  box-shadow: 0 5px 10px #0005;
+}
+#needle:after {
+  top: 100%;
+  background: linear-gradient(#252129 80%, #ff8969 80%);
+  border-radius: 3px;
+  width: 260%;
+  aspect-ratio: 0.6;
+}
+.liner {
+  min-width: 0;
+}
+#roomTitle {
+  font-size: clamp(36px, 5.5vw, 90px);
+  line-height: 1;
+  letter-spacing: -0.06em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#roomArtist {
+  color: #ffffffbc;
+  margin-top: 12px;
+  font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.words {
+  margin: 32px 0;
+  min-height: 70px;
+}
+.words button {
+  font-size: clamp(16px, 1.65vw, 26px);
+  text-align: left;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#liveNext {
+  font-size: 16px;
+  color: #ffffff89;
+  margin-top: 6px;
+}
+.meter,
+.readout {
+  font: 600 11px DM;
+  letter-spacing: 0.09em;
+  color: #ffbea5;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+#stamp,
+#sleepLeft {
+  margin-left: auto;
+}
+.wave {
+  margin: 10px 0 22px;
+  height: 76px;
+  position: relative;
+}
+.wave > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+#scrub {
+  opacity: 0;
+}
+.wave:focus-within {
+  outline: 1px solid #ffffff50;
+}
+.rack {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rack button,
+.rack select,
+#markers span {
+  margin: 0;
+  font-size: 14px;
+  background: #ffffff10;
+  border: 1px solid #ffffff26;
+  border-radius: 24px;
+  min-height: 42px;
+  padding: 0 15px;
+}
+.rack select {
+  padding: 0 8px;
+}
+.rack option {
+  background: #161419;
+}
+.readout {
+  margin: 8px 0;
+  min-height: 16px;
+}
+#markers {
+  flex-wrap: wrap;
+}
+#markers span {
+  min-height: 34px;
+  font-size: 13px;
+  gap: 0;
+  padding: 0 6px 0 14px;
+}
+#markers button {
+  height: 34px;
+}
+#markers button:last-child {
+  width: 30px;
+  color: #ddd;
+}
+@media (max-width: 900px) {
+  #enterRoom span {
+    display: none;
+  }
+  #enterRoom {
+    min-width: 28px;
+    height: 36px;
+  }
+}
+@media (max-width: 740px) {
+  #profile {
+    display: none;
+  }
+  #room {
+    padding-inline: 20px;
+  }
+  .roomTop {
+    height: 55px;
+  }
+  .deck {
+    grid-template-columns: 100%;
+    gap: 20px;
+    min-height: 0;
+    padding: 18px 0 0;
+  }
+  #platter {
+    width: min(54vw, 27vh);
+  }
+  #roomTitle {
+    font-size: 34px;
+  }
+  #roomArtist {
+    margin-top: 6px;
+    font-size: 15px;
+  }
+  .words {
+    min-height: 45px;
+    margin: 16px 0;
+  }
+  #liveNext {
+    font-size: 13px;
+  }
+  .wave {
+    height: 48px;
+    margin: 5px 0 14px;
+  }
+  .rack {
+    gap: 5px;
+  }
+  .rack button,
+  .rack select {
+    font-size: 12px;
+    padding: 0 8px;
+    min-height: 39px;
+  }
+}
+#mixDialog h2 {
+  margin-top: 12px;
+}
+#mixTools,
+.mixItem {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+}
+#mixTools {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+#mixList {
+  max-height: 45dvh;
+  overflow: auto;
+}
+.mixItem {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.mixItem b {
+  font-size: 14px;
+}
