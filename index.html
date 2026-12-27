@@ -10,6 +10,7 @@
     <title>Afterhours — Music library</title>
     <link rel="stylesheet" href="studio.css" />
     <link rel="stylesheet" href="room.css" />
+    <link rel="stylesheet" href="plus.css" />
   </head>
   <body>
     <aside class="sidebar" id="sidebar">
@@ -24,7 +25,8 @@
       </div>
       <h3>Browse</h3>
       <button data-view="home"><i data-icon="house"></i>Home</button>
-      <button id="makeMix"><i data-icon="shuffle"></i>Mix lab</button
+      <button id="dna"><i data-icon="audio-lines"></i>Music DNA</button
+      ><button id="makeMix"><i data-icon="shuffle"></i>Mix lab</button
       ><button data-view="all">
         <i data-icon="library-big"></i>All tracks
       </button>
@@ -59,7 +61,8 @@
             aria-label="Search library"
           /><kbd>/</kbd></label
         >
-        <button id="enterRoom" title="Listening room (R)">
+        <button id="dnaMobile" title="Music DNA">DNA</button
+        ><button id="enterRoom" title="Listening room (R)">
           <i data-icon="disc-3"></i><span>Listening room</span></button
         ><button id="importBtn" title="Add music">
           <i data-icon="plus"></i><span>Add music</span></button
@@ -209,6 +212,19 @@
         ><button id="saveMix">Save playlist</button>
       </div>
       <div id="mixList"></div>
+    </dialog>
+    <dialog id="plus">
+      <div class="plusTop">
+        <div id="plusNav"></div>
+        <button id="plusClose" title="Close" data-icon="x"></button>
+      </div>
+      <div id="surface"></div>
+      <div class="plusFoot">
+        <span id="songStatus"></span
+        ><button id="plusPrev" title="Previous" data-icon="skip-back"></button
+        ><button id="plusPlay">Play</button
+        ><button id="plusNext" title="Next" data-icon="skip-forward"></button>
+      </div>
     </dialog>
     <footer>
       <div class="track">

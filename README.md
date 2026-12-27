@@ -24,3 +24,15 @@ Press **R** or tap the record in the header to open the listening room. Tap the 
 - Open **Mix lab** in the navigation to preview, reroll, play or save up to 20 tracks. It alternates favorites with tracks outside the last 100 plays where possible. Demo tracks drop out once personal music is available. Manual queue items still take precedence. Shuffle and repeat settings are respected.
 
 Run all unit tests with `node --test *.test.mjs`.
+
+## Music DNA
+
+Use **Music DNA** to see play time, listening hours, top songs and artists, repeats, finish rates and a poster for the selected period. Time windows compare with the preceding window. A short or partial history can skew comparisons. The music estimates come from signal processing and can be wrong, especially tempo multiples and key. They do not measure your emotions.
+
+- **Replay** lists days and plays recorded in this site's history. Photos and notes attached to the selected song stay in local browser storage. They are not encrypted by these controls.
+- **Map** plots up to 1,200 tracks. Drag to rotate or tap a dot. **Worlds** offers ten interactive scenes with a motion toggle. **DJ** orders up to 40 analyzed tracks by tempo, energy and key. Tap a cadence for workouts.
+- **Studio** applies local audio effects to demo or imported audio up to 40 MB and six minutes. This is a temporary stereo remix, not isolated stems. Pitch practice scores closeness to a chosen pitch class. Microphone processing stays local. Word timing interpolates synced lines.
+- **Sessions** has focus and reading timers, large playback targets and optional voice recognition. The browser's voice service may process speech remotely.
+- **Connect** pairs one trusted guest directly on a local network. Share the offer, return the answer and apply it on the host. Codes contain network information. The guest can control playback and queue tracks. Matching titles and artists allow approximate sync, subject to network and browser restrictions. Blend sends selected favorite metadata only when you press Share favorites. No private audio, history or credentials are transmitted by pairing. Disconnect when done.
+
+Listening history begins with this release and retains up to 3,000 starts with playback time. Listening durations and estimates are local to this origin. Clear history in Music DNA. The service worker caches the application shell and original demos. Imported music remains in IndexedDB. Private server URLs are excluded from the offline cache. Bump the cache version in offline.js on each release.

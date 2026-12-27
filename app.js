@@ -1,3 +1,4 @@
+import { studio } from "./studio-plus.js";
 import { createRoom } from "./room.js";
 import { get, save, openDB, dbGet, dbPut } from "./storage.js";
 import { playOrder, makeMix } from "./order.mjs";
@@ -213,6 +214,49 @@ let spot = 0,
   order = [],
   upcoming = [],
   past = [];
+const plus = studio({
+  audio,
+  tracks: () => tracks,
+  current: () => current,
+  lines: () => ({ lines: lyricLines, index: activeLine }),
+  prev: previous,
+  next,
+  toggle,
+  toast,
+  esc,
+  fmt,
+  volume: () => settings.volume,
+  canFade: () =>
+    settings.autoNext &&
+    !settings.repeat &&
+    $("timer").value === "off" &&
+    !$("region").textContent,
+  peek: () => trackBy(queue[0] ?? upcoming[0]),
+  likes: () => tracks.filter((t) => favorites.has(t.id)),
+  enqueue(t) {
+    queue.push(t.id);
+    persist();
+    renderQueue();
+  },
+  saveList(name, items) {
+    playlists.push({
+      id: crypto.randomUUID(),
+      name,
+      ids: items.map((t) => t.id),
+    });
+    persist();
+    render();
+  },
+  play(items, dj = false) {
+    if (!items.length) return;
+    order = items.map((t) => t.id);
+    if (current !== items[0]) playTrack(items[0]);
+    else if (audio.paused) start();
+    resetUpcoming();
+    if (dj) upcoming = [...order.slice(1), order[0]];
+    renderQueue();
+  },
+});
 function rebuild() {
   tracks = [...local, ...remote, ...(settings.hideDemo ? [] : demo)];
   spot = 0;
@@ -351,6 +395,7 @@ function render() {
   renderQueue();
 }
 function renderNow() {
+  plus.status();
   room.setTrack(current);
   for (let id of ["nowArt", "miniArt"])
     $(id).innerHTML = current ? art(current) : icon("disc-3");
@@ -388,6 +433,7 @@ function playTrack(t, play = true) {
   if (play && current && current !== t)
     past = [current.id, ...past].slice(0, 100);
   current = t;
+  plus.change(t);
   if ("mediaSession" in navigator && window.MediaMetadata)
     navigator.mediaSession.metadata = new MediaMetadata({
       title: t.title,
@@ -712,6 +758,7 @@ $("clearDemo").onclick = () => {
     audio.removeAttribute("src");
     audio.load();
     current = null;
+    plus.change(null);
     lyricLines = [];
     $("lyricPanel").textContent = "Select a track";
   }
@@ -894,3 +941,8 @@ $("playMix").onclick = () => {
   renderQueue();
   panel("queue");
 };
+
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker
+    .register("./offline.js")
+    .catch(() => toast("Offline mode unavailable"));

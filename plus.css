@@ -1,0 +1,342 @@
+#dnaMobile {
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  font-size: 12px;
+  color: #ffad8a;
+}
+#dna {
+  color: #ffad8a;
+}
+#plus {
+  width: min(1180px, 100%);
+  height: min(940px, 100dvh);
+  max-width: 100%;
+  max-height: 100dvh;
+  padding: 0;
+  background: #101014;
+  color: #faf9fb;
+  border: 1px solid #ffffff21;
+  border-radius: 22px;
+  overflow: hidden;
+  margin: auto;
+  font:
+    500 15px DM,
+    "DM Sans",
+    system-ui;
+  z-index: 900;
+}
+#plus[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#plus::backdrop {
+  background: #08070edb;
+  backdrop-filter: blur(15px);
+}
+#plus * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+#plus
+  :is(
+    .plusTop,
+    .plusFoot,
+    #plusNav,
+    .spread,
+    .choices,
+    .signature,
+    .hit,
+    .artistRank,
+    .drive
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#plus :is(.plusTop, .plusFoot) {
+  background: #18181f;
+  padding: 14px 24px;
+  border-bottom: 1px solid #ffffff13;
+}
+#plus .plusFoot {
+  border-top: 1px solid #ffffff15;
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+}
+#plus #songStatus {
+  margin-right: auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#plus #plusNav {
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 5px;
+}
+#plus #plusClose {
+  margin-left: auto;
+}
+#plus :is(button, select, input, textarea) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f1eef7;
+  font:
+    650 14px DM,
+    "DM Sans",
+    system-ui;
+  background: #ffffff0e;
+  border: 1px solid #ffffff16;
+  border-radius: 24px;
+  padding: 0 15px;
+  min-height: 40px;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+#plus :is(input, textarea) {
+  padding: 10px;
+}
+#plus textarea {
+  display: block;
+  width: 100%;
+  min-height: 86px;
+  margin: 12px 0;
+  border-radius: 12px;
+}
+#plus input[type="checkbox"] {
+  min-height: 0;
+}
+#plus input[type="number"] {
+  width: 93px;
+}
+#plus select option {
+  background: #202027;
+}
+#plus button {
+  cursor: pointer;
+  flex-shrink: 0;
+}
+#plus button:hover {
+  background: #ffffff20;
+}
+#plus :is(button[aria-pressed="true"], #plusPlay, #poster, #apply, #startDJ) {
+  background: #ff9975;
+  color: #1b120e;
+}
+#plus #surface {
+  padding: 28px clamp(16px, 4vw, 52px) 52px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#plus h2 {
+  font-size: clamp(30px, 4vw, 52px);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  margin: 0;
+  line-height: 1.08;
+}
+#plus h3 {
+  display: block;
+  text-transform: none;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  color: white;
+  font-size: clamp(28px, 4vw, 50px);
+  margin: 12px 0;
+  max-width: 72%;
+}
+#plus h4 {
+  font-size: 20px;
+  letter-spacing: -0.035em;
+  margin: 0 0 18px;
+}
+#plus p,
+#plus small,
+#plus summary {
+  color: #b7b4c3;
+  line-height: 1.5;
+}
+#plus small {
+  display: block;
+  margin: 3px 0 0;
+  font-size: 13px;
+}
+#plus .spread {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#plus :is(.choices, .signature) {
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+#plus .signature b {
+  font-size: 20px;
+}
+#plus .dnaHero {
+  isolation: isolate;
+  position: relative;
+  background: linear-gradient(115deg, #271e30, #49222c 56%, #201c42);
+  padding: clamp(19px, 3vw, 44px);
+  border-radius: 22px;
+  min-height: 216px;
+  display: flex;
+  align-items: center;
+  margin: 16px 0 24px;
+  overflow: hidden;
+}
+#plus .dnaHero canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  mask-image: linear-gradient(90deg, #0001, #0003 35%, black);
+}
+#plus .dnaHero small {
+  color: #ffb399;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  font-size: 11px;
+}
+#plus .dnaHero p {
+  margin: 0;
+  color: #eee2e8;
+  max-width: 70%;
+}
+#plus :is(.numbers, .columns, .sliders) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+}
+#plus .numbers {
+  grid-template-columns: repeat(4, 1fr);
+}
+#plus :is(.numbers > div, article, .sliders label) {
+  padding: 20px;
+  background: #1b1b22;
+  border: 1px solid #ffffff09;
+  border-radius: 16px;
+}
+#plus .numbers b {
+  font-size: clamp(22px, 3vw, 34px);
+  letter-spacing: -0.04em;
+}
+#plus .hourBars {
+  height: 76px;
+  display: flex;
+  align-items: end;
+  gap: 4px;
+}
+#plus .hourBars i {
+  border-radius: 4px;
+  flex: 1;
+  background: linear-gradient(#ffac83, #ce76b4);
+}
+#plus :is(.hit, .artistRank) {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #ffffff14;
+  border-radius: 0;
+  justify-content: space-between;
+  padding: 12px 0;
+  text-align: left;
+  background: none;
+}
+#plus .hit span {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#plus .hit strong {
+  flex: none;
+}
+#plus .hit em {
+  font-style: normal;
+  color: #ffac83;
+}
+#plus .space {
+  position: relative;
+  height: 55vh;
+  border-radius: 20px;
+  overflow: hidden;
+  margin-top: 20px;
+}
+#plus .wide {
+  height: 76vh;
+}
+#plus #sky {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#plus #caption {
+  position: absolute;
+  inset: auto 8% 10%;
+  text-align: center;
+  font-size: clamp(20px, 3vw, 38px);
+  font-weight: 750;
+  pointer-events: none;
+  text-shadow: 0 2px 8px black;
+}
+#plus .sliders input {
+  display: block;
+  width: 100%;
+  padding: 0;
+}
+#plus .drive button {
+  min-height: 120px;
+  font-size: clamp(16px, 3vw, 30px);
+  flex: 1;
+}
+#plus #memoryPic {
+  max-width: 100%;
+  max-height: 260px;
+}
+#plus #surface [hidden] {
+  display: none !important;
+}
+@media (max-width: 740px) {
+  #plus {
+    border-radius: 0;
+    border: 0;
+  }
+  #plus .columns {
+    grid-template-columns: 100%;
+  }
+  #plus .numbers {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  #plus :is(.numbers > div, article, .sliders label) {
+    padding: 14px;
+  }
+  #plus :is(.plusTop, .plusFoot) {
+    padding-inline: 10px;
+  }
+  #plus .plusTop {
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  #plus :is(.choices, .signature) {
+    gap: 6px;
+  }
+  #plus :is(button, select) {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  #plus .dnaHero p,
+  #plus h3 {
+    max-width: 100%;
+  }
+  #plus .dnaHero canvas {
+    opacity: 0.45;
+  }
+  #plus .drive {
+    flex-direction: column;
+  }
+  #plus .drive button {
+    width: 100%;
+  }
+}
