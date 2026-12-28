@@ -1,5 +1,5 @@
 const prefix = "afterhours-studio-",
-  cacheName = prefix + "time-machine-1";
+  cacheName = prefix + "headphones-1";
 const shell = [
   "index.html",
   "app.js",

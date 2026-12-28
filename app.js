@@ -892,8 +892,8 @@ if ("mediaSession" in navigator) {
   for (const [name, action] of Object.entries({
     play: start,
     pause: () => audio.pause(),
-    nexttrack: next,
-    previoustrack: previous,
+    nexttrack: () => window.AfterhoursDevices?.remote("nexttrack") || next(),
+    previoustrack: () => window.AfterhoursDevices?.remote("previoustrack") || previous(),
     seekto: ({ seekTime }) => {
       if (Number.isFinite(seekTime)) audio.currentTime = seekTime;
     },
