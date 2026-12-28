@@ -81,11 +81,15 @@ if(!recoveryIOS&&nativeClock?.set&&nativeClock?.get)try{
 }catch{}
 function abandonStreamRecovery(r=streamRecovery){if(!r)return;clearTimeout(r.timer);r.abort.abort();if(r.meta)audio.removeEventListener('loadedmetadata',r.meta);if(streamRecovery===r)streamRecovery=null}
 function setStreamRecoveryIntent(playing){if(!activeRecovery())return false;streamRecovery.playing=playing;wantsSound=playing;if(!playing&&!audio.paused)audio.pause();return true}
-function reportRecoveryFailure(r,e){
- if(!activeRecovery(r))return;
- abandonStreamRecovery(r);audio.onerror=null;pendingPlayTiming=null;dispatchEvent(new Event('afterhours:loadfail'));
+function terminalRecoveryFailure(r,e){
+ if(r.request!==playRequest||current?.id!==r.id)return;
+ audio.onerror=null;pendingPlayTiming=null;dispatchEvent(new Event('afterhours:loadfail'));
  toast('Unable to resume track: '+(e?.message||'the audio connection failed.'));
  if(r.playing&&settings.autoNext&&++failRun<=3)setTimeout(()=>{if(r.request===playRequest&&current?.id===r.id&&audio.error)next()},1200)
+}
+function reportRecoveryFailure(r,e){
+ if(!activeRecovery(r))return;
+ abandonStreamRecovery(r);terminalRecoveryFailure(r,e)
 }
 function recoverVaultStream(t,request,play,retry=true,position=null){
  if(request!==playRequest||current?.id!==t.id||activeRecovery())return;
@@ -110,7 +114,10 @@ function recoverVaultStream(t,request,play,retry=true,position=null){
    r.source=url;
    const onError=()=>{
     if(!activeRecovery(r)){
-     if(request===playRequest&&current?.id===t.id&&!fromMemory)recoverVaultStream(t,request,wantsSound??r.playing,false);
+     if(request===playRequest&&current?.id===t.id&&audio.currentSrc===r.source){
+      if(!fromMemory)recoverVaultStream(t,request,wantsSound??r.playing,false);
+      else terminalRecoveryFailure({...r,playing:wantsSound??r.playing},Error('the local audio copy could not be played'));
+     }
      return
     }
     const latest=r.at,go=r.playing;
