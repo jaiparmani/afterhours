@@ -63,9 +63,80 @@ let loadingTrack=null,failedId=null,loadPaused=false,failRun=0;const anchorId=()
 function stopAudio(){audio.pause();audio.removeAttribute('src');audio.load();if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}}
 // What the listener last asked for. When a stream breaks, Chromium says “paused” before it says “error”, so audio.paused cannot be
 // asked then: the song came back silent. null: this song has neither started nor been paused yet.
-let wantsSound=null;audio.addEventListener('play',()=>{wantsSound=true});audio.addEventListener('pause',()=>{if(!audio.error)wantsSound=false});
-async function playTrack(t,play=true,forceBlob=false){if(!t)return;if(!playable(t)){toast('Audio not linked. Add your authorized audio file with matching title and artist.');return}if(!forceBlob&&blocked(t)){if(play)toast('You’re offline and “'+t.title+'” isn’t saved on this device.');return}if(!forceBlob){loadPaused=false;failedId=null};if(!navigating&&!forceBlob&&playable(t)&&(play||!audio.paused)){const f=anchorId();if(f&&f!==t.id){histBack.push(f);histBack.splice(0,histBack.length-200);histFwd=[]}}if(playable(t)&&!forceBlob)window.AfterhoursStudio?.finish('switch');const previousTiming=pendingPlayTiming;const request=++playRequest;pendingPlayTiming=play&&playable(t)?{id:t.id,request,start:forceBlob&&previousTiming?.id===t.id?previousTiming.start:performance.now()}:null;if(pendingPlayTiming)dispatchEvent(new CustomEvent('afterhours:loadstart',{detail:{id:t.id,start:pendingPlayTiming.start}}));AfterhoursVault.closeStream();audio.onerror=null;if(vaultFetch){vaultFetch.abort();vaultFetch=null}AfterhoursVault.focus?.(t.vault);if(!playable(t)){if(loadingTrack){loadingTrack=null;window.AfterhoursBackground?.release();stopAudio();renderNow()}toast('Audio not linked. Add your authorized audio file with matching title and artist.');return}const ready=t.vault&&!forceBlob&&(document.hidden||window.AfterhoursPlayback?.instantSwitch)&&AfterhoursVault.heldNow?.(t.vault);if(ready)t={...t,blob:ready};else if(t.vault){try{if(!(play&&window.AfterhoursBackground?.keepAlive()))stopAudio();current=null;loadingTrack=t;renderNow();vaultFetch=new AbortController();const url=forceBlob?null:await AfterhoursVault.openStream(t.vault);if(request!==playRequest)return;if(url){t={...t,src:url};audio.onerror=()=>{if(request===playRequest){const at=audio.currentTime,go=wantsSound??play,id=t.id,seek=()=>{if(current?.id!==id)return;audio.removeEventListener('loadedmetadata',seek);if(at>1)try{audio.currentTime=at}catch{}};audio.addEventListener('loadedmetadata',seek);setTimeout(()=>audio.removeEventListener('loadedmetadata',seek),3e4);playTrack(t,go,true)}}}else{const blob=await AfterhoursVault.audioBlob(t.vault,vaultFetch.signal);if(request!==playRequest)return;t={...t,blob}}}catch(e){if(request===playRequest){pendingPlayTiming=null;loadingTrack=null;window.AfterhoursBackground?.release();stopAudio();renderNow();if(e.name!=='AbortError'){dispatchEvent(new Event('afterhours:loadfail'));toast('Unable to load track: '+e.message);failedId=t.id;if(play&&++failRun<=3){if(document.hidden)next();else setTimeout(()=>{if(request===playRequest&&!current&&!loadingTrack)next()},1200)}}}return}}loadingTrack=null;current=t;if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}audio.src=t.blob?(objectURL=URL.createObjectURL(t.blob)):t.src;if(t.vault){current={...t};delete current.blob;vaultFetch=null}audio.load();wantsSound=null;const started=play&&!loadPaused?audio.play():null;recent=[t.id,...recent.filter(x=>x!==t.id)].slice(0,100);persist();loadLyrics(t);songChangeOnly=true;try{render()}finally{songChangeOnly=false}started?.then(()=>{failRun=0},()=>{});started?.catch(e=>{if(e?.name==='AbortError')return;if(request===playRequest&&!(audio.onerror&&audio.error)/* a stream that fails is loaded whole first */){pendingPlayTiming=null;dispatchEvent(new Event('afterhours:loadfail'));toast('Unable to play this file. Check browser format support or server access.');if(audio.error&&settings.autoNext&&++failRun<=3){const go=()=>{if(request===playRequest&&audio.error)next()};if(document.hidden)go();else setTimeout(go,1200)}}});save('last',t.id)}
-function toggle(){if(!current){if(loadingTrack){loadPaused=!loadPaused;if(loadPaused)audio.pause();else if(audio.paused)audio.play().catch(()=>{});renderNow();return};playTrack(list().find(playable)||tracks.find(playable));return}if(audio.paused)audio.play().catch(e=>{if(e?.name!=='AbortError')toast('Audio cannot be played')});else audio.pause()}
+let wantsSound=null;audio.addEventListener('play',()=>{wantsSound=true});audio.addEventListener('pause',()=>{if(!audio.error&&!streamRecovery)wantsSound=false});
+// Desktop media connections can be severed when Chromium recycles the service worker. Reopen the byte-range
+// stream when appropriate, or swap directly to an already cached copy. Keep the same logical play, and carry forward
+// the last requested position and play/pause intent even while a replacement source is preparing.
+const recoveryIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let streamRecovery=null,lastMediaPosition={request:0,id:null,at:0};
+const nativeClock=typeof HTMLMediaElement==='undefined'?null:Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
+function activeRecovery(r=streamRecovery){return !!r&&streamRecovery===r&&r.request===playRequest&&current?.id===r.id}
+function rememberMediaPosition(){if(!streamRecovery&&!loadingTrack&&current&&audio.readyState>=1&&Number.isFinite(audio.currentTime))lastMediaPosition={request:playRequest,id:current.id,at:audio.currentTime}}
+for(const ev of ['timeupdate','seeking','seeked'])audio.addEventListener(ev,rememberMediaPosition);
+if(!recoveryIOS&&nativeClock?.set&&nativeClock?.get)try{
+ Object.defineProperty(audio,'currentTime',{configurable:true,get(){return nativeClock.get.call(audio)},set(v){
+  const n=+v;if(activeRecovery()&&Number.isFinite(n)){streamRecovery.at=Math.max(0,n);if(!streamRecovery.source)return}
+  nativeClock.set.call(audio,v)
+ }});
+}catch{}
+function abandonStreamRecovery(r=streamRecovery){if(!r)return;clearTimeout(r.timer);r.abort.abort();if(r.meta)audio.removeEventListener('loadedmetadata',r.meta);if(streamRecovery===r)streamRecovery=null}
+function setStreamRecoveryIntent(playing){if(!activeRecovery())return false;streamRecovery.playing=playing;wantsSound=playing;if(!playing&&!audio.paused)audio.pause();return true}
+function reportRecoveryFailure(r,e){
+ if(!activeRecovery(r))return;
+ abandonStreamRecovery(r);audio.onerror=null;pendingPlayTiming=null;dispatchEvent(new Event('afterhours:loadfail'));
+ toast('Unable to resume track: '+(e?.message||'the audio connection failed.'));
+ if(r.playing&&settings.autoNext&&++failRun<=3)setTimeout(()=>{if(r.request===playRequest&&current?.id===r.id&&audio.error)next()},1200)
+}
+function recoverVaultStream(t,request,play,retry=true,position=null){
+ if(request!==playRequest||current?.id!==t.id||activeRecovery())return;
+ const pos=audio.currentTime,at=position??(audio.readyState<1&&pos<.05&&lastMediaPosition.request===request&&lastMediaPosition.id===t.id?lastMediaPosition.at:pos);
+ const r={request,id:t.id,at:Number.isFinite(at)?Math.max(0,at):0,playing:play,rate:audio.playbackRate,abort:new AbortController(),source:null,meta:null};
+ streamRecovery=r;audio.onerror=null;
+ (async()=>{
+  let url=null,memory=null;
+  try{
+   // Prefer a ready/cached copy: Chromium's FLAC demuxer otherwise needs many service-worker round trips to
+   // seek after a restart, even when the underlying encrypted segments are already local. For small FLACs,
+   // finish the current shared downloads before swapping; larger uncached tracks retry the range stream.
+   memory=AfterhoursVault.heldNow?.(t.vault)||null;
+   const cached=AfterhoursVault.cached(t.vault).full,smallFlac=/flac/i.test(t.vault.mime||'')&&t.vault.bytes<=16*1048576;
+   if(!memory&&retry&&!cached&&!smallFlac)url=await AfterhoursVault.openStream(t.vault);
+   if(!activeRecovery(r))return;
+   if(!url&&!memory)memory=await AfterhoursVault.audioBlob(t.vault,r.abort.signal);
+   if(!activeRecovery(r))return;
+   const fromMemory=!!memory;
+   if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}
+   if(fromMemory){AfterhoursVault.closeStream();url=objectURL=URL.createObjectURL(memory)}
+   r.source=url;
+   const onError=()=>{
+    if(!activeRecovery(r)){
+     if(request===playRequest&&current?.id===t.id&&!fromMemory)recoverVaultStream(t,request,wantsSound??r.playing,false);
+     return
+    }
+    const latest=r.at,go=r.playing;
+    if(!fromMemory){abandonStreamRecovery(r);recoverVaultStream(t,request,go,false,latest)}
+    else reportRecoveryFailure(r,Error('the local audio copy could not be played'));
+   };
+   audio.onerror=onError;
+   r.meta=()=>{
+    if(!activeRecovery(r)||audio.currentSrc!==r.source)return;
+    audio.removeEventListener('loadedmetadata',r.meta);clearTimeout(r.timer);
+    try{audio.currentTime=Math.min(r.at,Number.isFinite(audio.duration)?Math.max(0,audio.duration-.01):r.at)}catch{}
+    audio.playbackRate=r.rate;wantsSound=r.playing;streamRecovery=null;
+    if(r.playing)audio.play().then(()=>{failRun=0},e=>{if(request===playRequest&&e?.name!=='AbortError'&&!audio.error)toast('Tap Play to resume audio.')});
+    else audio.pause();renderNow()
+   };
+   audio.addEventListener('loadedmetadata',r.meta);
+   r.timer=setTimeout(onError,12000);
+   audio.src=url;audio.load();
+   // The default start position applies before metadata, so no audio from time zero can leak while the new
+   // source opens. The metadata handler then applies the most recent scrub/seek, not a stale snapshot.
+   try{audio.currentTime=r.at}catch{}
+  }catch(e){if(activeRecovery(r)&&retry){const latest=r.at,go=r.playing;abandonStreamRecovery(r);recoverVaultStream(t,request,go,false,latest)}else reportRecoveryFailure(r,e)}
+ })();
+}
+async function playTrack(t,play=true,forceBlob=false){if(!t)return;if(!playable(t)){toast('Audio not linked. Add your authorized audio file with matching title and artist.');return}if(!forceBlob&&blocked(t)){if(play)toast('You’re offline and “'+t.title+'” isn’t saved on this device.');return}if(!forceBlob){loadPaused=false;failedId=null};if(!navigating&&!forceBlob&&playable(t)&&(play||!audio.paused)){const f=anchorId();if(f&&f!==t.id){histBack.push(f);histBack.splice(0,histBack.length-200);histFwd=[]}}if(playable(t)&&!forceBlob)window.AfterhoursStudio?.finish('switch');const previousTiming=pendingPlayTiming;const request=++playRequest;abandonStreamRecovery();lastMediaPosition={request,id:t.id,at:0};pendingPlayTiming=play&&playable(t)?{id:t.id,request,start:forceBlob&&previousTiming?.id===t.id?previousTiming.start:performance.now()}:null;if(pendingPlayTiming)dispatchEvent(new CustomEvent('afterhours:loadstart',{detail:{id:t.id,start:pendingPlayTiming.start}}));AfterhoursVault.closeStream();audio.onerror=null;if(vaultFetch){vaultFetch.abort();vaultFetch=null}AfterhoursVault.focus?.(t.vault);if(!playable(t)){if(loadingTrack){loadingTrack=null;window.AfterhoursBackground?.release();stopAudio();renderNow()}toast('Audio not linked. Add your authorized audio file with matching title and artist.');return}const ready=t.vault&&!forceBlob&&(document.hidden||window.AfterhoursPlayback?.instantSwitch)&&AfterhoursVault.heldNow?.(t.vault);if(ready)t={...t,blob:ready};else if(t.vault){try{if(!(play&&window.AfterhoursBackground?.keepAlive()))stopAudio();current=null;loadingTrack=t;renderNow();vaultFetch=new AbortController();const url=forceBlob?null:await AfterhoursVault.openStream(t.vault);if(request!==playRequest)return;if(url){t={...t,src:url};audio.onerror=()=>{if(request===playRequest){if(!recoveryIOS){recoverVaultStream(t,request,wantsSound??play);return}const at=audio.currentTime,go=wantsSound??play,id=t.id,seek=()=>{if(current?.id!==id)return;audio.removeEventListener('loadedmetadata',seek);if(at>1)try{audio.currentTime=at}catch{}};audio.addEventListener('loadedmetadata',seek);setTimeout(()=>audio.removeEventListener('loadedmetadata',seek),3e4);playTrack(t,go,true)}}}else{const blob=await AfterhoursVault.audioBlob(t.vault,vaultFetch.signal);if(request!==playRequest)return;t={...t,blob}}}catch(e){if(request===playRequest){pendingPlayTiming=null;loadingTrack=null;window.AfterhoursBackground?.release();stopAudio();renderNow();if(e.name!=='AbortError'){dispatchEvent(new Event('afterhours:loadfail'));toast('Unable to load track: '+e.message);failedId=t.id;if(play&&++failRun<=3){if(document.hidden)next();else setTimeout(()=>{if(request===playRequest&&!current&&!loadingTrack)next()},1200)}}}return}}loadingTrack=null;current=t;if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}audio.src=t.blob?(objectURL=URL.createObjectURL(t.blob)):t.src;if(t.vault){current={...t};delete current.blob;vaultFetch=null}audio.load();lastMediaPosition={request,id:t.id,at:0};wantsSound=null;const started=play&&!loadPaused?audio.play():null;recent=[t.id,...recent.filter(x=>x!==t.id)].slice(0,100);persist();loadLyrics(t);songChangeOnly=true;try{render()}finally{songChangeOnly=false}started?.then(()=>{failRun=0},()=>{});started?.catch(e=>{if(e?.name==='AbortError')return;if(request===playRequest&&!(audio.onerror&&audio.error)/* a stream that fails is loaded whole first */){pendingPlayTiming=null;dispatchEvent(new Event('afterhours:loadfail'));toast('Unable to play this file. Check browser format support or server access.');if(audio.error&&settings.autoNext&&++failRun<=3){const go=()=>{if(request===playRequest&&audio.error)next()};if(document.hidden)go();else setTimeout(go,1200)}}});save('last',t.id)}
+function toggle(){if(activeRecovery()){setStreamRecoveryIntent(!streamRecovery.playing);return}if(!current){if(loadingTrack){loadPaused=!loadPaused;if(loadPaused)audio.pause();else if(audio.paused)audio.play().catch(()=>{});renderNow();return};playTrack(list().find(playable)||tracks.find(playable));return}if(audio.paused)audio.play().catch(e=>{if(e?.name!=='AbortError')toast('Audio cannot be played')});else audio.pause()}
 // Play history: Previous goes back to the song you actually heard (also in shuffle) and Next after Previous goes
 // forward to the same songs again, like Spotify. navigate() keeps both stacks in step; any other playTrack starts a new branch.
 let histBack=[],histFwd=[],navigating=0

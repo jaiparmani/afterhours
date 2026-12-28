@@ -1,0 +1,39 @@
+/* Reliable 44px touch targets on narrow and landscape-phone layouts. Keep the Black Studio visual language,
+   reserve real space instead of overlapping invisible hit areas, and keep the compact row's artist/album as text.
+   Artist/album links remain available in the track sheet, Now Playing and full-width library. */
+@media (max-width:860px) {
+  .top .ah-chips>button {height:44px!important;min-height:44px!important;min-width:44px!important;border-radius:22px!important}
+  .top #profile {width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important}
+  .stage-seg>button,.ah-seg>button,.cx-morelinks>button,.experience-library-tools>button,
+  .experience-you-tools>button,.audit-chip,#home .mix-deck #playAll,
+  #home .spot-actions>button,#right #cxHeadFrom {min-width:44px!important;min-height:44px!important}
+  dialog.modal .close,.cx-back,#right .vd-open {
+    width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;
+    display:inline-grid;place-items:center;padding:0!important;
+  }
+  #right #nowQuality[data-perf] {min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+  :is(#right,#cxSheetHead,#cxHeader) button.cx-link {
+    display:inline-flex!important;align-items:center;justify-content:center;
+    min-height:44px!important;min-width:44px!important;vertical-align:middle;
+    padding:0 4px!important;
+  }
+  .player .controls {gap:3px}
+  .player .controls button,.player #miniFav,.player #cxMiniAdd {
+    width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;padding:0!important
+  }
+  .player .controls button {display:grid;place-items:center}
+  .player :is(#prev,#next,#cxMiniAdd)::after {content:none}
+}
+@media (max-width:720px) {
+  .player {grid-template-columns:minmax(0,1fr) 140px!important}
+  .player .controls .desktop {display:none}
+  .player #miniFav {display:none}
+  .ah-seg>button {height:44px}
+  #right .right-title #cxHeadFrom {min-width:0!important}
+}
+@media (min-width:721px) and (max-width:860px) {
+  #rows button[data-action] {min-width:44px;min-height:44px;padding:0}
+  .player {grid-template-columns:minmax(0,1fr) minmax(234px,1fr)!important}
+  .player .track {min-width:0}
+  .player .controls {gap:4px}
+}

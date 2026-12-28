@@ -73,6 +73,24 @@ const tests={
     // what Chromium does: paused is already true when the error is reported, and no pause event has been sent
     const src=audio.currentSrc;let first=1;Object.defineProperty(audio,'paused',{configurable:true,get(){return true}});audio.onerror();delete audio.paused;
     await T.until(()=>audio.currentSrc!==src&&!loadingTrack&&audio.readyState>=3);await new Promise(r=>setTimeout(r,900));return {paused:audio.paused,at:audio.currentTime}},paused);assert.equal(r.paused,paused,JSON.stringify(r));assert(paused||r.at>.8)}},
+ async 'stream recovery keeps the latest seek and pause without counting a new play'(p){
+  await play(p,L(13));
+  const r=await p.evaluate(async()=>{
+   const src=audio.currentSrc,request=playRequest,id=current.id;audio.onerror();
+   // Two scrubs and a pause while the new stream is being registered. Do not apply the old timestamp.
+   audio.currentTime=18;audio.currentTime=37;toggle();
+   await T.until(()=>audio.currentSrc!==src&&!streamRecovery&&audio.readyState>=2&&!audio.seeking,10000);
+   const paused=audio.paused,at=audio.currentTime,same=current?.id===id&&playRequest===request;
+   toggle();await T.until(()=>!audio.paused&&audio.currentTime>37.1,5000);
+   return {paused,at,same}
+  });
+  assert(r.paused&&r.same&&Math.abs(r.at-37)<.3,JSON.stringify(r));assert(await moving(p));
+ },
+ async 'stream recovery never revives a song skipped during re-registration'(p){
+  await play(p,L(13));await p.evaluate(()=>{audio.onerror();audio.currentTime=31;playTrack(T.byTitle('Long 14'))});
+  await p.evaluate(()=>T.until(()=>current?.title==='Long 14'&&!audio.paused&&audio.currentTime>.1));
+  await sleep(600);assert(await moving(p));assert.equal(await p.evaluate(()=>current?.title),'Long 14');
+ },
  async 'the service worker stopped during a download: the music goes on'(p,rig,b){
   await play(p,L(13));await sleep(300);const c=await b.ctx.newCDPSession(p);await c.send('ServiceWorker.enable');await c.send('ServiceWorker.stopAllWorkers');await sleep(300);
   await p.evaluate(()=>{audio.currentTime=45});await p.waitForFunction(()=>current?.title==='Long 13'&&!audio.paused&&audio.currentTime>45.5,null,{timeout:9000});assert(await moving(p))},

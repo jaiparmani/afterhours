@@ -13,7 +13,11 @@ const measure=()=>{
  for(const e of root.querySelectorAll('button,a[href],input,select,[role=button]')){if(!vis(e)||e.type==='file')continue;const r=e.getBoundingClientRect(),sc=e.closest('.ah-chips,[style*="overflow"],nav,.cx-chips');
   let w=r.width,h=r.height;const a=getComputedStyle(e,'::after');if(a.position==='absolute'&&a.content!=='none'){w=Math.max(w,parseFloat(a.width)||0);h=Math.max(h,parseFloat(a.height)||0)}
   const lab=e.closest('label');if(lab&&vis(lab)){const q=lab.getBoundingClientRect();w=Math.max(w,q.width);h=Math.max(h,q.height)}
-  if(e.type!=='range'&&(w<40||h<40)&&seen(e))out.push(['small',name(e)+' '+Math.round(w)+'×'+Math.round(h)]);
+  // Controls that are part of everyday playback/navigation must have a real 44px target; don't count a
+  // decorative pseudo-element as a fix. The other small-item findings remain useful advisory diagnostics.
+  const core=e.matches('.top .ah-chips>button,#profile,.player .controls button,#miniFav,#cxMiniAdd,#cxHeadFrom,#nowQuality,.vd-open,.cx-back,dialog.modal .close,#right button.cx-link,#cxSheetHead button.cx-link,#cxHeader button.cx-link,.ah-seg>button,.stage-seg>button,.cx-morelinks>button,.audit-chip,.experience-library-tools>button,.experience-you-tools>button,#home .spot-actions>button,#home .mix-deck #playAll');
+  if(vw<=860&&core&&(r.width<43.5||r.height<43.5)&&seen(e))out.push(['touch-target',name(e)+' '+Math.round(r.width)+'×'+Math.round(r.height)]);
+  else if(e.type!=='range'&&(w<40||h<40)&&seen(e))out.push(['small',name(e)+' '+Math.round(w)+'×'+Math.round(h)]);
   if(!(e.getAttribute('aria-label')||e.title||e.textContent.trim()||e.labels?.length||e.placeholder||e.alt))out.push(['nolabel',name(e)]);
   if(!top&&seen(e)&&(r.right>vw+1||r.left<-1)){let p=e.parentElement,scroll=0;while(p&&p!==document.body){const o=getComputedStyle(p).overflowX;if(o==='auto'||o==='scroll')scroll=1;p=p.parentElement}if(!scroll)out.push(['clipped',name(e)+' '+Math.round(r.left)+'..'+Math.round(r.right)])}
   if(!/[\p{L}\p{N}]/u.test(e.getAttribute('aria-label')||e.textContent+(e.labels?.[0]?.textContent||'')+(e.placeholder||'')+(e.alt||'')))out.push(['symbol',name(e)+' is read out as a symbol']);
@@ -33,4 +37,4 @@ const rows=[],lane=async list=>{for(const [s,[w,h]] of list){const rig=await sta
 const list=Object.entries(SIZES).filter(([s])=>!process.argv[2]||s===process.argv[2]);await Promise.all([0,1,2].map(i=>lane(list.filter((_,k)=>k%3===i))));
 const by=new Map();for(const [s,n,k,m] of rows){const key=k+'\t'+m.replace(/ -?[\d.]+(,|×|\.\.)-?[\d.]+$/,'');const v=by.get(key)||{ex:m,at:new Set()};v.at.add(s+'/'+n);by.set(key,v)}
 for(const [key,v] of [...by].sort())console.log(key.split('\t')[0].padEnd(10)+v.ex+'   ['+[...v.at].slice(0,6).join(' ')+(v.at.size>6?' +'+(v.at.size-6):'')+']');
-const hard=rows.filter(r=>['error','overflow','clipped','nolabel','offcentre','symbol','squeezed'].includes(r[2]));console.log(hard.length?hard.length+' failed':'UI audit passed');process.exit(hard.length?1:0);
+const hard=rows.filter(r=>['error','overflow','clipped','nolabel','offcentre','symbol','squeezed','touch-target'].includes(r[2]));if(hard.length){const unique=[...new Set(hard.map(([size,screen,kind,msg])=>kind+' '+msg))];console.log('Hard failures (unique): '+unique.slice(0,12).join('; '))}console.log(hard.length?hard.length+' failed':'UI audit passed');process.exit(hard.length?1:0);

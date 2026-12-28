@@ -104,17 +104,19 @@
  }, true);
 
  // ---------- render hook (library, header, sidebar, home) ----------
+ const compactRows=matchMedia('(max-width:860px)');
+ compactRows.addEventListener?.('change',()=>{try{decorateRows()}catch{}});
  addEventListener('afterhours:rows', () => { try { decorateRows(); } catch {} }); // later chunks of a long list
  function decorateRows() {
-  const pl = editable(view);
+  const pl = editable(view), compact=compactRows.matches,rowVersion=view+'|'+(compact?'compact':'wide');
   for (const tr of $c('rows').querySelectorAll('tr[data-id]')) {
    const t = trackBy(tr.dataset.id); if (!t) continue;
    if (tr.draggable === selecting) tr.draggable = !selecting;
    if (tr.classList.contains('cx-sel') !== (selecting && sel.has(t.id))) tr.classList.toggle('cx-sel');
    const tk = tr.querySelector('.track'); if (selecting && tk && !tk.querySelector('.cx-tick')) tk.insertAdjacentHTML('afterbegin', '<span class="cx-tick" aria-hidden="true"></span>');
-   if (tr.dataset.cxd !== view) { tr.dataset.cxd = view; // links once per row: rewriting 500 rows on every song change cost a full relayout
-    const sub = tr.querySelector('.track .sub'); if (sub && !view.startsWith('artist:')) sub.innerHTML = artistLinks(t.artist);
-    const al = tr.querySelector('.album-col'); if (al && t.album && !view.startsWith('album:')) al.innerHTML = albumLink(t.album); }
+   if (tr.dataset.cxd !== rowVersion) { tr.dataset.cxd = rowVersion; // links once per row: rewriting 500 rows on every song change cost a full relayout
+    const sub = tr.querySelector('.track .sub'); if (sub && !view.startsWith('artist:')) sub.innerHTML = compact?esc(t.artist):artistLinks(t.artist);
+    const al = tr.querySelector('.album-col'); if (al && t.album && !view.startsWith('album:')) al.innerHTML = compact?esc(t.album):albumLink(t.album); }
    if (pl) { const last = tr.lastElementChild; if (last && !last.querySelector('.cx-remove')) last.insertAdjacentHTML('afterbegin', '<button type="button" class="cx-remove" data-cx="remove" title="Remove from playlist" aria-label="Remove ' + esc(t.title) + ' from playlist">−</button>') }
   }
  }

@@ -4,7 +4,8 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const app = read('app.js').split('\n'), line = p => { const l = app.find(x => x.startsWith(p)); assert(l, p); return l; };
-const appSrc = ['let loadingTrack=', 'function stopAudio', 'async function playTrack', 'function toggle', 'let histBack', 'function navigate', 'const blocked', 'function histTrack', 'function autoPicks', 'let queueAtPrev', 'function userQueued', 'function next', 'let shuffleNext', 'let shuffleLine', 'function previous'].map(line).join('\n');
+const recoverySrc=app.slice(app.findIndex(x=>x.startsWith('let wantsSound=')),app.findIndex(x=>x.startsWith('async function playTrack'))).join('\n');
+const appSrc = [line('let loadingTrack='),line('function stopAudio'),recoverySrc,...['async function playTrack', 'function toggle', 'let histBack', 'function navigate', 'const blocked', 'function histTrack', 'function autoPicks', 'let queueAtPrev', 'function userQueued', 'function next', 'let shuffleNext', 'let shuffleLine', 'function previous'].map(line)].join('\n');
 const syncSrc = read('mobile.js').split('\n').find(l => l.includes('function syncMediaSession'));
 const tick = async () => { for (let i = 0; i < 30; i++) await null; };
 
