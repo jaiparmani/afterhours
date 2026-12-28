@@ -40,6 +40,7 @@ export function studio(api) {
   const btn = (id, name) => '<button id="' + id + '">' + name + "</button>";
   const tabs = [
     "DNA",
+    "Features",
     "Replay",
     "Map",
     "DJ",
@@ -64,6 +65,7 @@ export function studio(api) {
     content.replaceChildren();
     const actions = {
       DNA: dna,
+      Features: guide,
       Replay: replay,
       Map: () => {
         cleanup = stage(api, content, feat, true);
@@ -80,6 +82,7 @@ export function studio(api) {
     };
     actions[n]();
   }
+  $("showFeatures").onclick = () => open("Features");
   $("dna").onclick = () => open("DNA");
   if ($("dnaMobile")) $("dnaMobile").onclick = $("dna").onclick;
   $("plusClose").onclick = () => hub.close();
@@ -143,6 +146,54 @@ export function studio(api) {
       else toast("Track no longer in library");
     }
   };
+  const guides = [
+    ["Music DNA", [
+      ["◎", "Music DNA", "Your profile combines listening records with sound measurements. Fixed rules assign the labels. No AI prompt or mood prediction is involved.", "DNA", "This browser keeps up to 3,000 starts with positive playback time. Pauses, seeks and muted playback add no listening time. Your other Afterhours site keeps its own history."],
+      ["◷", "Listening time and top songs", "Tracks and artists rank by total listening time. Ten seconds before a skip adds ten seconds. A full four-minute listen adds four minutes.", "DNA", "Choose 7, 30, 90 or 365 days to compare with the preceding period of equal length. A jump from 2 hours to 3 hours is +50%. All uses every available event. Missing older history can distort comparisons."],
+      ["↻", "Repeat starts · On repeat", "Count the starts beyond the first for each track in the selected period. Divide by all starts.", "DNA", "10 starts across 6 different tracks give 4 repeat starts, or 40%. That earns On repeat. The repeat button itself has no effect on the calculation. All listening labels need at least 5 starts."],
+      ["☾", "Night share · Night owl", "Night runs from 10 pm up to 5 am local time. Night owl appears when at least half of listening time falls in that group, after 5 starts.", "DNA", "Each play contributes all its seconds to the hour when it started. A song started at 9.59 pm counts toward the 9 pm bar even if it ends after 10. The tallest bar is your peak start hour."],
+      ["✓", "80% heard · Full-track listener", "A play qualifies if you heard at least 80% of the track and the journal did not flag an early skip. Plays without a known duration are excluded.", "DNA", "A five-minute track qualifies at four minutes. Full-track listener needs 5 or more plays with known durations and at least 80% qualifying plays. Four qualifying plays out of five meet both thresholds."],
+      ["✦", "Wide explorer", "The player divides the number of distinct artist names by total starts. A ratio of 60% or more earns this label after 5 starts.", "DNA", "Six different artists in ten starts meet the threshold. Missing artist names still add starts. You can earn several labels together. Learning your sound means fewer than 5 starts. Mixed listening means no label matched."],
+      ["∿", "Sound signature · BPM, energy and key", "Listening time weights the tempo and energy averages. The key with the most listening time wins. Each metric uses only tracks with that measurement.", "DNA", "One minute at 90 BPM plus three at 130 BPM gives 120 BPM. Energy reflects audio intensity. It cannot tell how you felt. Beat detection can return half or double the tempo."],
+      ["◌", "Why is my score blank?", "A dash means the player lacks a usable measurement. Coverage is the share of listening time with at least one sound measurement.", "DNA", "Choose Analyze local library in DNA. It checks up to the first two minutes of supported demos and local files up to 40 MB. Server streams are excluded. A scan can fill in earlier plays of the same track."],
+      ["↓", "Wrapped poster", "Select a time window, press Refresh and save a poster with your listening time, labels and top tracks.", "DNA", "The totals update while music plays. Refresh recalculates the rankings and labels. The helix is decorative, with brighter lines for busier hours. The downloaded image contains track and artist names."]
+    ]],
+    ["Listening tools", [
+      ["◉", "Listening room", "Tap the vinyl to play or pause. Drag across the waveform or timeline to seek. Tap a synced lyric to jump to that line.", "Room", "Mark saves a position on this browser. Set A and B at least half a second apart to repeat a passage. Seeking outside clears the loop. Track-end sleep and A–B looping cancel each other. Streams use a timeline."],
+      ["⇄", "Mix lab", "Alternates favorites with tracks outside your recent history and tries to vary the artist. Remix makes a new selection.", "Mix", "The mix uses up to 20 unique tracks. Recently played songs fill remaining spaces. If personal tracks are available, demos drop out. Save playlist keeps the selection. Manual queue items keep priority."],
+      ["↶", "Replay · Time machine", "Pick a date to see starts in chronological order. Replay day plays available tracks in that order.", "Replay", "A memory capsule belongs to the selected song. Notes and photos stay in local browser storage without separate encryption. Clearing site data can erase them."],
+      ["✧", "Music map", "Tempo sets the angle, energy sets distance from the center and musical key sets color. Gray dots lack analysis.", "Map", "The map shows up to 1,200 tracks. Drag to rotate and tap a dot to play. Perspective changes apparent distances. Gray dots use placeholder positions."],
+      ["∞", "Infinite DJ", "Builds a set of up to 40 tracks with energy measurements. Each next pick favors similar tempo, energy and compatible keys.", "DJ", "Tap cadence to set a workout BPM. The DJ gives closer tempos extra weight and leaves out tracks without BPM. It orders songs without changing their recorded speed."],
+      ["✺", "Worlds", "Swipe or select a scene. Freeze pauses the motion while the music keeps playing.", "Worlds", "Supported local tracks use a volume pattern sampled during analysis. When no samples are available the scene moves on its own. The colors follow the estimated key when available."],
+      ["♫", "Studio · Karaoke and pitch", "Render mix applies temporary effects to supported local audio. Center cut reduces sound shared by both stereo channels, including some instruments.", "Studio", "Use headphones and choose a target note. The microphone score measures pitch closeness to that note across octaves. It does not compare your entire performance to the singer. Word timing is estimated from synced lines."],
+      ["◴", "Sessions · Focus and drive", "Deep work runs for 25 minutes and Sunday ritual for 45. Lower-energy tracks go first and playback pauses at the end.", "Sessions", "Background tabs can delay timers. Drive mode offers large controls. Set it up while stationary. Optional voice recognition may use your browser provider’s servers."],
+      ["⇆", "Connect · Listen along and Blend", "Pair two trusted devices on the same network. The host creates an offer. The guest answers it. The host applies the answer.", "Connect", "The guest can control playback. Listen along matches local titles and artists, so timing can drift. Blend shares up to 100 favorite titles and artists when requested. Keep codes private and disconnect when finished."]
+    ]]
+  ];
+  function guide() {
+    content.innerHTML = '<h2>Features</h2><p>Find a tool or see how a score is calculated.</p><input id="findGuide" type="search" aria-label="Search features" placeholder="Try Night owl, BPM or karaoke"><div id="guideRows"></div>';
+    const input = $("findGuide"), results = $("guideRows");
+    function paint() {
+      const q = input.value.trim().toLowerCase();
+      results.innerHTML = guides.map(([section,items]) => {
+        const matches = items.filter(item => q.split(/\s+/).every(word => (section+" "+item.join(" ")).toLowerCase().includes(word)));
+        if (!matches.length) return "";
+        return `<h4>${section}</h4>` + matches.map(([,name,desc,dest,extra]) =>
+          `<details ${q?"open":""}><summary>${esc(name)}</summary><p>${esc(desc)}</p><p>${esc(extra)}</p><button data-tool="${dest}">Open ${dest==="Room"?"listening room":dest==="Mix"?"Mix lab":dest}</button></details>`
+        ).join("");
+      }).join("") || "<p>No matches. Try another word.</p>";
+    }
+    input.oninput = paint;
+    results.onclick = e => {
+      const dest = e.target.closest("[data-tool]")?.dataset.tool;
+      if (!dest) return;
+      if (dest === "Room" || dest === "Mix") {
+        hub.close();
+        $(dest === "Room" ? "enterRoom" : "makeMix").click();
+      } else open(dest);
+    };
+    paint();
+  }
   function metrics(p) {
     const stats = [
       [duration(p.seconds), "Listening"],

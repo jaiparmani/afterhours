@@ -340,3 +340,11 @@
     width: 100%;
   }
 }
+
+#plus #findGuide { width: 100%; padding: 12px 16px; font-size: 16px; }
+#guideRows h4 { margin-top: 26px; }
+#guideRows details { padding: 0 16px; border: 1px solid #ffffff16; border-radius: 15px; background: #1b1b22; margin: 9px 0; }
+#guideRows details[open] { padding-bottom: 16px; }
+#plus #guideRows summary { padding: 16px 0; cursor: pointer; font-size: 16px; font-weight: 680; color: #faf9fb; }
+#guideRows summary::marker { color: #ff9975; }
+#guideRows p:first-of-type { margin-top: 0; color: #eeeaf2; }
