@@ -146,9 +146,81 @@ export function studio(api) {
     }
     return radio;
   }
-  const radio = dailyRadio(api,log,() => () => true);
+  // Calendar boundaries are local midnights, including across daylight-saving changes.
+  function pulsePanel(player, history, eligible) {
+    const now = Date.now(), midnight = new Date(now);
+    midnight.setHours(0,0,0,0);
+    const day = offset => new Date(midnight.getFullYear(),midnight.getMonth(),midnight.getDate()+offset);
+    const label = d => d.toLocaleDateString('en',{day:'numeric',month:'short',year:'numeric'});
+    const events = history.events().filter(e=>e.listenedSeconds>0 && e.startedAt>0 && e.startedAt<=now).sort((a,b)=>a.startedAt-b.startedAt);
+    const escape = s => player.esc(String(s??''));
+    const library = new Map(player.tracks().filter(eligible).map(t=>[t.id,t]));
+    const earliest = events[0]?.startedAt || now;
+    let end=0, selection=41, mix=0;
+    function paint(){
+      const buckets=Array.from({length:42},(_,i)=>({date:day(end-41+i),rows:[],seconds:0}));
+      let i=0;
+      for(const e of events){
+        if(e.startedAt<buckets[0].date)continue;
+        while(i<41 && e.startedAt>=buckets[i+1].date)i++;
+        if(i===41 && e.startedAt>=+day(end+1))break;
+        buckets[i].rows.push(e);
+        buckets[i].seconds+=Number(e.listenedSeconds);
+      }
+      const peak=Math.max(1,...buckets.map(b=>b.seconds));
+      const week=(start,stop)=>profile(buckets.slice(start,stop).flatMap(b=>b.rows),0,now);
+      const recent=week(35,42), prior=week(28,35);
+      const last=new Map(prior.artists);
+      const gains=recent.artists.map(([name,s])=>[name,s-(last.get(name)||0)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+      const activeIds=new Set(recent.songs.map(x=>x.id));
+      const old=week(0,35).songs.filter(x=>!activeIds.has(x.id));
+      const selected=buckets[selection];
+      const rows=mix===0?selected.rows.map(e=>({id:e.idTrack,title:e.title,artist:e.artist,seconds:e.listenedSeconds})):mix===1?recent.songs:old;
+      const playable=rows.map(r=>library.get(r.id)).filter(Boolean).slice(0,50);
+      const title=[label(selected.date),'Weekly favorites','Lost rotation'][mix];
+      const summary=recent.plays && prior.plays
+        ? (gains.length?'Gaining listening time · '+gains.slice(0,3).map(([name,s])=>escape(name)+' +'+duration(s)).join(' · '):'No artist gained time this week.')
+        :'Log plays in both weeks to compare artists.';
+      content.innerHTML='<div class="airCover"><small>PULSE / SIX WEEKS</small><b>'+duration(recent.seconds)+'</b><span>Final 7 days · '+recent.songs.length+' tracks</span></div>'+
+        '<div class="airLine"><button id="pulsePrev" '+(earliest>=+buckets[0].date?'disabled':'')+'>Earlier</button><button id="pulseNext" '+(!end?'disabled':'')+'>Later</button><span class="airNote">'+label(buckets[0].date)+' – '+label(buckets[41].date)+'</span></div>'+
+        '<p class="airNote">Brighter days mean more listening. Tap a date to replay it.</p>'+
+        '<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px">'+buckets.slice(0,7).map(b=>'<small style="text-align:center">'+b.date.toLocaleDateString('en',{weekday:'short'})+'</small>').join('')+
+        buckets.map((b,i)=>'<button data-pulse-day="'+i+'" aria-label="'+label(b.date)+', '+duration(b.seconds)+'" aria-pressed="'+(!mix&&selection===i)+'" style="padding:0;width:100%;min-width:0;border-radius:10px;color:white;background:rgba(181,100,80,'+(.09+.76*Math.sqrt(b.seconds/peak))+');border:2px solid '+(!mix&&selection===i?'#ffc299':'transparent')+'">'+b.date.getDate()+'</button>').join('')+'</div>'+
+        '<p class="airNote">Final 7 days vs previous 7 · '+duration(recent.seconds)+' vs '+duration(prior.seconds)+'<br>'+summary+'</p>'+
+        '<div class="airLine">'+['Day','Top tracks','Lost rotation'].map((s,i)=>'<button data-pulse-mix="'+i+'" aria-pressed="'+(mix===i)+'">'+s+'</button>').join('')+'</div>'+
+        '<h3>'+title+'</h3><p class="airNote">'+['Starts in time order, including repeats.','Ranked by time heard in the final seven days.','Played earlier in these six weeks but absent in the final seven days.'][mix]+' Based on available history only.</p>'+
+        (playable.length?'<div class="airLine"><button id="pulsePlay" class="airPlay">Play '+playable.length+'</button><button id="pulseSave">Save playlist</button></div>':'')+
+        (rows.length?'<p class="airNote">Play and save use up to 50 available tracks.</p><div id="pulseList"></div>':'<p class="airNote" id="pulseList">No plays here yet. Try a brighter day or another mix.</p>');
+      const list=$('pulseList');
+      let start=0;
+      function more(){
+        const chunk=rows.slice(start,start+50);
+        list.insertAdjacentHTML('beforeend',chunk.map((r,i)=>'<div class="airRow"><div><b>'+escape(r.title)+'</b><small>'+escape(r.artist)+' · '+duration(r.seconds)+'</small></div>'+(library.has(r.id)?'<button data-pulse-song="'+(start+i)+'" aria-label="Play '+escape(r.title)+'">▶</button>':'<small>Unavailable</small>')+'</div>').join(''));
+        start+=chunk.length;
+        if(start<rows.length)list.insertAdjacentHTML('beforeend','<button id="pulseMore">More tracks</button>');
+      }
+      more();
+      list.onclick=e=>{
+        if(e.target.id==='pulseMore'){e.target.remove();more();return}
+        const row=rows[e.target.dataset.pulseSong], song=row&&library.get(row.id);
+        if(song)player.play([song]);
+      };
+      $('pulsePrev').onclick=()=>{end-=42;selection=41;paint()};
+      $('pulseNext').onclick=()=>{end=Math.min(0,end+42);selection=41;paint()};
+      content.querySelectorAll('[data-pulse-day]').forEach(b=>b.onclick=()=>{selection=+b.dataset.pulseDay;mix=0;paint()});
+      content.querySelectorAll('[data-pulse-mix]').forEach(b=>b.onclick=()=>{mix=+b.dataset.pulseMix;paint()});
+      if(playable.length){
+        $('pulsePlay').onclick=()=>{player.play(playable);hub.close()};
+        $('pulseSave').onclick=()=>{player.saveList('Pulse · '+title+(mix?' · '+label(buckets[41].date):''),playable);$('pulseSave').textContent='Saved ✓';$('pulseSave').disabled=true};
+      }
+    }
+    paint();
+  }
+  const radioEligible=() => () => true;
+  const pulse=()=>pulsePanel(api,log,radioEligible());
+  const radio=dailyRadio(api,log,radioEligible);
   const tabs = [
-    "DNA", "Radio",
+    "DNA", "Radio", "Pulse",
     "Features",
     "Replay",
     "Map",
@@ -173,7 +245,7 @@ export function studio(api) {
     content.scrollTop = 0;
     content.replaceChildren();
     const actions = {
-      DNA: dna, Radio: radio,
+      DNA: dna, Radio: radio, Pulse: pulse,
       Features: guide,
       Replay: replay,
       Map: () => {
@@ -268,6 +340,8 @@ export function studio(api) {
       ["↓", "Wrapped poster", "Select a time window, press Refresh and save a poster with your listening time, labels and top tracks.", "DNA", "The totals update while music plays. Refresh recalculates the rankings and labels. The helix is decorative, with brighter lines for busier hours. The downloaded image contains track and artist names."]
     ]],
     ["Listening tools", [
+      ["▦", "Pulse · Listening calendar", "Tap a day to replay it or save its songs. Top tracks and Lost rotation cover the selected six-week window.", "Pulse", "Days use local start times. Compare the final seven days with the previous seven. Lost rotation collects songs from the first five weeks that you did not start in the last week. Play and save use the first 50 available tracks."],
+      ["◉", "Daily Radio", "Choose Your hour, Sunday reads, Deep work, Training or After midnight. Tune discovery, snooze a pick until tomorrow or save a playlist.", "Radio", "The last 90 days of listening, favorites, early skips and measured energy shape your station. Familiar, Blend and Explore aim for 0%, 35% and 75% tracks with no recent plays that are outside your favorites. The rest of your library fills gaps."],
       ["◉", "Listening room", "Tap the vinyl to play or pause. Drag across the waveform or timeline to seek. Tap a synced lyric to jump to that line.", "Room", "Mark saves a position on this browser. Set A and B at least half a second apart to repeat a passage. Seeking outside clears the loop. Track-end sleep and A–B looping cancel each other. Streams use a timeline."],
       ["⇄", "Mix lab", "Alternates favorites with tracks outside your recent history and tries to vary the artist. Remix makes a new selection.", "Mix", "The mix uses up to 20 unique tracks. Recently played songs fill remaining spaces. If personal tracks are available, demos drop out. Save playlist keeps the selection. Manual queue items keep priority."],
       ["↶", "Replay · Time machine", "Pick a date to see starts in chronological order. Replay day plays available tracks in that order.", "Replay", "A memory capsule belongs to the selected song. Notes and photos stay in local browser storage without separate encryption. Clearing site data can erase them."],

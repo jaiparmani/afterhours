@@ -36,3 +36,7 @@ Use **Music DNA** to see play time, listening hours, top songs and artists, repe
 - **Connect** pairs one trusted guest directly on a local network. Share the offer, return the answer and apply it on the host. Codes contain network information. The guest can control playback and queue tracks. Matching titles and artists allow approximate sync, subject to network and browser restrictions. Blend sends selected favorite metadata only when you press Share favorites. No private audio, history or credentials are transmitted by pairing. Disconnect when done.
 
 Listening history begins with this release and retains up to 3,000 starts with playback time. Listening durations and estimates are local to this origin. Clear history in Music DNA. The service worker caches the application shell and original demos. Imported music remains in IndexedDB. Private server URLs are excluded from the offline cache. Bump the cache version in offline.js on each release.
+
+### Pulse
+
+Open Music DNA → Pulse for six weeks of listening. Compare artist time in the final seven local days against the seven before them. Tap any date to replay it, or try Lost rotation for tracks absent from the final week. Only recorded plays contribute. Playback and playlist saving use the first 50 available tracks, with the existing manual queue taking priority.
