@@ -62,7 +62,12 @@ const tests={
  async 'the browser restarting the service worker mid-song is not noticed'(p,rig,b){
   await play(p,L(13));await sleep(300);const id=await p.evaluate(()=>audio.currentSrc),c=await b.ctx.newCDPSession(p);await c.send('ServiceWorker.enable');await c.send('ServiceWorker.stopAllWorkers');await sleep(300);
   // A new byte range from the restarted worker, as the player asks for when it needs more of the song.
-  const r=await p.evaluate(async u=>{const x=await fetch(u,{headers:{Range:'bytes=1000-1999'}}),n=(await x.arrayBuffer()).byteLength;return audio.currentSrc===u&&!loadingTrack?[x.status,n]:'moved on'},id);if(r!=='moved on')assert.deepEqual(r,[206,1000]); // Chromium 1260 may already have broken the stream; then the player has replaced it
+  const r=await p.evaluate(async u=>{
+   const retired=()=>audio.currentSrc!==u||!!streamRecovery||!!audio.error||!!loadingTrack;
+   if(retired())return 'moved on';
+   try{const x=await fetch(u,{headers:{Range:'bytes=1000-1999'}}),n=(await x.arrayBuffer()).byteLength;return retired()?'moved on':[x.status,n]}
+   catch(e){if(retired())return 'moved on';throw e}
+  },id);if(r!=='moved on')assert.deepEqual(r,[206,1000]); // A genuinely retired source need not serve new ranges; recovery below must still be fast and accurate.
   // Chromium 1248 keeps the player's connection when the worker stops, 1260 (installed 26 December 2026) breaks it. So this measures
   // what the listener gets, in both: the place asked for, at once, and never an earlier one.
   const g=await p.evaluate(async()=>{const t=performance.now();let low=99;audio.currentTime=45;await T.until(()=>{if(performance.now()-t>1&&!audio.paused&&audio.currentTime>1)low=Math.min(low,audio.currentTime);return !audio.paused&&audio.currentTime>45.1},5000);return {gap:performance.now()-t-100,low}});
