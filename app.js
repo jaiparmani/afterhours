@@ -247,8 +247,16 @@ const plus = studio({
     persist();
     render();
   },
-  play(items, dj = false) {
+  play(items, dj = false, { priority = false } = {}) {
     if (!items.length) return;
+    if (priority) {
+      queue.unshift(...items.slice(1).map((t) => t.id));
+      persist();
+      renderQueue();
+      if (current !== items[0]) playTrack(items[0]);
+      else if (audio.paused) start();
+      return;
+    }
     order = items.map((t) => t.id);
     if (current !== items[0]) playTrack(items[0]);
     else if (audio.paused) start();
