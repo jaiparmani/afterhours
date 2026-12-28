@@ -407,11 +407,20 @@ export function studio(api) {
     }
     rebuild();
   }
+  async function tasteJournal(){
+    content.textContent='Opening your taste journal…';
+    try{
+      const {journalView}=await import('./taste-journal.mjs');
+      if(page==='Journal' && hub.open)journalView({root:content,player:api,log:log,eligible:radioEligible(),site:'afterhours'});
+    }catch{
+      if(page==='Journal')content.textContent='Could not open the journal. Check your connection and reopen this tab.';
+    }
+  }
   const radioEligible=() => () => true;
   const pulse=()=>pulsePanel(api,log,radioEligible());
   const radio=dailyRadio(api,log,radioEligible);
   const tabs = [
-    "DNA", "Radio", "Pulse", "Eras", "Arc",
+    "DNA", "Journal", "Radio", "Pulse", "Eras", "Arc",
     "Features",
     "Replay",
     "Map",
@@ -436,7 +445,7 @@ export function studio(api) {
     content.scrollTop = 0;
     content.replaceChildren();
     const actions = {
-      DNA: dna, Radio: radio, Pulse: pulse, Arc: () => arc(api), Eras: () => eras(api,log),
+      DNA: dna, Journal: tasteJournal, Radio: radio, Pulse: pulse, Arc: () => arc(api), Eras: () => eras(api,log),
       Features: guide,
       Replay: replay,
       Map: () => {
@@ -520,6 +529,7 @@ export function studio(api) {
   };
   const guides = [
     ["Music DNA", [
+      ["✦", "Taste Journal", "Explore monthly and yearly listening, replay your top tracks, and keep dated notes.", "Journal", "Open each finding to see recorded plays. Manual entries stay in local storage. Encrypt a portable backup to restore them on this same site."],
       ["◎", "Music DNA", "Your profile combines listening records with sound measurements. Fixed rules assign the labels. No AI prompt or mood prediction is involved.", "DNA", "This browser keeps up to 3,000 starts with positive playback time. Pauses, seeks and muted playback add no listening time. Your other Afterhours site keeps its own history."],
       ["◷", "Listening time and top songs", "Tracks and artists rank by total listening time. Ten seconds before a skip adds ten seconds. A full four-minute listen adds four minutes.", "DNA", "Choose 7, 30, 90 or 365 days to compare with the preceding period of equal length. A jump from 2 hours to 3 hours is +50%. All uses every available event. Missing older history can distort comparisons."],
       ["↻", "Repeat starts · On repeat", "Count the starts beyond the first for each track in the selected period. Divide by all starts.", "DNA", "10 starts across 6 different tracks give 4 repeat starts, or 40%. That earns On repeat. The repeat button itself has no effect on the calculation. All listening labels need at least 5 starts."],
@@ -679,6 +689,12 @@ export function studio(api) {
         ? "Available journal events with positive listening time. Older events may be outside the history window."
         : "Up to 3,000 starts with positive playback time.") +
       " Repeats are starts beyond each track’s first in this window. Night is 10 pm to 5 am. Tags start at 5 plays. Night owl means ≥50% night listening, On repeat ≥40% repeats, Wide explorer ≥60% distinct artists per start, Full-track listener ≥80% finishes. Tempo, key and loudness-based energy are estimates from up to two minutes of local audio. No mood or personality diagnosis.</p></details>";
+    const journalButton=document.createElement('button');
+    journalButton.textContent='Open Taste Journal ↗';
+    journalButton.id='openJournal';
+    journalButton.className='airPlay';
+    journalButton.onclick=()=>open('Journal');
+    content.querySelector('.dnaHero').after(journalButton);
     const refreshed = setInterval(() => {
       if (!hub.open || page !== "DNA" || !$("helix"))
         return clearInterval(refreshed);

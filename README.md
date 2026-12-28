@@ -48,3 +48,7 @@ Music DNA → Eras groups recorded plays by local month and compares artist list
 ### Station learning and Energy arc
 
 Teach each Daily Radio station separately with More, Less and Never. Undo your last change or reset saved preferences on this device. Compare historical skips and completions for the suggested songs and your favorites. Music DNA → Arc builds a set of up to eight analyzed tracks. Pin tracks, edit energy or tempo targets and rebuild before playing or saving.
+
+### Taste Journal
+
+Music DNA → Journal rebuilds monthly and annual portraits from available plays. Tap a finding for evidence. Save a dated entry to preserve notes and the current report independently of play history. Entries are unencrypted in this browser. Plain text downloads contain track names. Encrypted backups contain only saved entries, require the same app and a separate passphrase, and skip existing entry IDs on restore.
