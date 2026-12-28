@@ -1,8 +1,9 @@
 const prefix = "afterhours-studio-",
-  cacheName = prefix + "duet-1";
+  cacheName = prefix + "devices-1";
 const shell = [
   "index.html",
   "app.js",
+  "devices.js",
   "studio.css",
   "room.css",
   "room.js",

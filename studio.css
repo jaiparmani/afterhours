@@ -884,3 +884,10 @@ hr {
     padding-inline: 12px;
   }
 }
+
+/* Keep the scrub target still as elapsed time changes. */
+.seek #elapsed, .seek #total {
+  flex: 0 0 5ch;
+  text-align: center;
+  white-space: nowrap;
+}
