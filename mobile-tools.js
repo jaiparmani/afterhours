@@ -69,13 +69,16 @@
     trigger.setAttribute('aria-haspopup','dialog');
     trigger.setAttribute('aria-label','Quick actions');
     trigger.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg>';
-    if(brand){
+    // The redesign (room.css) has no brand row on a phone: both buttons sit in the search bar, before the profile.
+    const bar=document.querySelector('.rm .main > .top');
+    const put=b=>bar?bar.insertBefore(b,[...bar.children].find(c=>c.id==='profile')||null):host.append(b);
+    if(brand||bar){
       const dna=document.createElement('button');
       dna.id='ahDNA';dna.textContent='DNA';dna.setAttribute('aria-label','Music DNA');
       dna.onclick=()=>$('dna')?.click();
-      host.append(dna);
+      put(dna);
     }
-    host.append(trigger);
+    put(trigger);
     document.body.append(sheet);
     const close=()=>sheet.close();
     sheet.querySelector('button').onclick=close;
@@ -95,8 +98,9 @@
         b.onclick=()=>{close();el.click()};
         list.append(b);
       }
-      for(const [id,name] of [['quickLaunch','Quick Play'],["podcastLaunch","Podcasts"],['hpOpen','Headphone Deck'],['enterRoom','Listening room'],['labLaunch','Mix lab'],['makeMix','Mix lab'],['goRadio','Daily Radio'],['goWorlds','Visual worlds'],['importBtn','Add music']])
+      for(const [id,name] of [['quickLaunch','Quick Play'],['hpOpen','Headphone Deck'],['enterRoom','Listening room'],['labLaunch','Mix lab'],['makeMix','Mix lab'],['goRadio','Daily Radio'],['goWorlds','Visual worlds'],['importBtn','Add music']])
         add(main,$(id),name);
+      add(main,document.querySelector('.o-shelf[aria-label="Podcasts"] [data-see]'),'Podcasts');
       for(const b of document.querySelectorAll('.top .ah-chips > button'))
         add(extras,b,b.getAttribute('aria-label')||b.title||b.textContent.trim());
       add(extras,$('showFeatures'),'Features');

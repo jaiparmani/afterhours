@@ -1,0 +1,180 @@
+:root{--ah-i-play:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M7.5 4.9v14.2a1.1 1.1 0 0 0 1.7.93l11.1-7.1a1.1 1.1 0 0 0 0-1.86L9.2 3.97A1.1 1.1 0 0 0 7.5 4.9z'/%3E%3C/svg%3E");--ah-i-pause:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Crect x='5.5' y='4' width='4.6' height='16' rx='1.4'/%3E%3Crect x='13.9' y='4' width='4.6' height='16' rx='1.4'/%3E%3C/svg%3E");--ah-i-next:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M3 6.3v11.4a1 1 0 0 0 1.55.83L12 13.4v4.3a1 1 0 0 0 1.55.83l8.1-5.7a1 1 0 0 0 0-1.66l-8.1-5.7A1 1 0 0 0 12 6.3v4.3L4.55 5.47A1 1 0 0 0 3 6.3z'/%3E%3C/svg%3E");--ah-i-shuffle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 4h4v4M4 20 20 4M20 16v4h-4M14.5 14.5 20 20M4 4l5 5'/%3E%3C/svg%3E");--ah-i-repeat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 2l3.5 3.5L17 9M3.5 11V9.5a4 4 0 0 1 4-4h13M7 22l-3.5-3.5L7 15M20.5 13v1.5a4 4 0 0 1-4 4h-13'/%3E%3C/svg%3E");--ah-i-down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");--ah-i-queue:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16M4 12h10M4 18h10M18 14v6l4-3z'/%3E%3C/svg%3E")}
+/* Afterhours iPhone layer (Claude-owned). Loaded after every other stylesheet; phone-only rules sit in the media query.
+   Goals: native feel (glass bars, sheets, press feedback, real icons), 60 fps lists, nothing under the notch or home bar. */
+
+/* Emoji presentation off: ⏮ ⏭ ✳ ♥ ☾ rendered as colour emoji tiles on iPhone. Text glyphs follow the theme colour. */
+html{font-variant-emoji:text;-webkit-text-size-adjust:var(--ah-text,100%);-webkit-font-smoothing:antialiased}
+
+/* icon buttons: the glyph text stays for screen readers (aria-label) but the picture is an SVG mask in currentColor */
+html :is(#prev,#next,#play,#expandedPrev,#expandedNext,#expandedPlay,#expandedShuffle,#expandedRepeat,#closeRight){font-size:0!important;line-height:0;color:inherit}
+html :is(#prev,#next,#play,#expandedPrev,#expandedNext,#expandedPlay,#expandedShuffle,#expandedRepeat,#closeRight)::before{content:'';display:block;width:22px;height:22px;margin:auto;background:currentColor;-webkit-mask:var(--ah-i) center/contain no-repeat;mask:var(--ah-i) center/contain no-repeat}
+html #next,html #expandedNext{--ah-i:var(--ah-i-next)}
+html #prev,html #expandedPrev{--ah-i:var(--ah-i-next)}
+html #prev::before,html #expandedPrev::before{transform:scaleX(-1)}
+html #play,html #expandedPlay{--ah-i:var(--ah-i-play)}
+html.ah-playing #play,html.ah-playing #expandedPlay{--ah-i:var(--ah-i-pause)}
+html #expandedShuffle{--ah-i:var(--ah-i-shuffle)}
+html #expandedRepeat{--ah-i:var(--ah-i-repeat)}
+html #closeRight{--ah-i:var(--ah-i-down)}
+html #play::before{width:20px;height:20px}
+html #expandedPlay::before{width:34px;height:34px}
+html #expandedPrev::before,html #expandedNext::before{width:30px;height:30px}
+html #closeRight::before{width:26px;height:26px}
+html #expandedShuffle[aria-pressed="true"],html #expandedRepeat[aria-pressed="true"]{color:var(--accent)}
+html #expandedShuffle[aria-pressed="true"]::after,html #expandedRepeat[aria-pressed="true"]::after{content:'';display:block;width:4px;height:4px;border-radius:50%;background:var(--accent);margin:4px auto 0}
+
+/* long lists: rows off screen skip layout and paint */
+.table .row{content-visibility:auto;contain-intrinsic-size:auto 68px}
+
+@media (max-width:720px){
+ :root{--ah-glass:rgba(17,18,28,.72);--ah-hair:rgba(255,255,255,.08);--ah-spring:cubic-bezier(.22,.9,.24,1)}
+ body{overscroll-behavior-y:none}
+ /* controls behave like controls: no text selection, no callout on long-press, no double-tap delay */
+ button,.tile,.row,.cx-tile,[role="button"],.mobile-bottom-nav,.player{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+ button,.tile,.cx-tile{transition:transform .16s var(--ah-spring),opacity .16s,background-color .2s}
+ button:active:not(:disabled),.tile:active,.cx-tile:active{transform:scale(.95);opacity:.86}
+ .table .row:active{background:rgba(255,255,255,.05)}
+ input,textarea,select{font-size:16px} /* no zoom-on-focus */
+
+ /* status bar: a glass strip appears once content scrolls under it */
+ .ah-statusbar{position:fixed;z-index:21;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:var(--ah-glass);-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);opacity:0;transition:opacity .2s;pointer-events:none}
+ html.ah-scrolled .ah-statusbar{opacity:1}
+
+ /* search + chips stay reachable: the search bar pins under the status bar, the chip row scrolls sideways */
+ .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:16;margin-left:-18px!important;margin-right:-18px!important;padding:8px 18px 10px;transition:background-color .2s,box-shadow .2s}
+ html.ah-scrolled .top{background:var(--ah-glass);-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);box-shadow:0 1px 0 var(--ah-hair)}
+ .top .ah-chips{order:10;flex:0 0 100%;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:2px -18px 0;padding:2px 18px;scroll-padding:0 18px;mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 22px),transparent)}
+ .top .ah-chips::-webkit-scrollbar{display:none}
+ .top .ah-chips>button{flex:0 0 auto;display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;height:36px!important;min-height:36px!important;width:auto!important;padding:0 14px!important;border-radius:18px!important;font-size:13px!important;font-weight:600;white-space:nowrap;margin:0!important}
+ .top .ah-chips>button>*{font-size:inherit!important;margin:0!important}
+ .top{flex-wrap:wrap}
+
+ /* tab bar: frosted glass, iOS metrics, tint for the selected tab */
+ .mobile-bottom-nav{background:var(--ah-glass)!important;-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-top:.5px solid var(--ah-hair)!important;box-shadow:none!important}
+ .mobile-bottom-nav button.active{background:transparent!important}
+ .mobile-bottom-nav button.active:before{display:none}
+ .mobile-bottom-nav button svg{transition:transform .2s var(--ah-spring)}
+ .mobile-bottom-nav button.active svg{transform:scale(1.08)}
+
+ /* mini player: glass card, draggable progress line with a larger hit target */
+ .player{background:rgba(34,35,52,.78)!important;-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border:.5px solid rgba(255,255,255,.12)!important;box-shadow:0 10px 30px rgba(0,0,0,.35)!important;overflow:hidden}
+ .player .seek{width:auto!important;opacity:1;pointer-events:auto;height:24px;bottom:0;z-index:2}
+ .player #seek{max-width:100%;height:24px;opacity:1;appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,var(--accent) var(--progress,calc(var(--ah-p,0)*100%)),#ffffff38 0) center/100% 3px no-repeat}
+ .player #seek::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;border-radius:50%;background:var(--accent)}
+ .player .seek:focus-within{outline:1px solid var(--accent)}
+ .player{padding-bottom:22px}
+ .player .controls .play{border-radius:50%!important;color:#17221a}
+
+ /* Now Playing as a sheet: slides up, follows your finger down, background is inert */
+ .right.mobile-open{animation:ah-sheet-in .42s var(--ah-spring) both;overscroll-behavior:contain;will-change:transform}
+ .right.mobile-open.ah-dragging{animation:none;transition:none}
+ .right.mobile-open.ah-closing{animation:ah-sheet-out .28s cubic-bezier(.4,0,1,1) both}
+ .ah-grabber{position:sticky;top:calc(-11px - env(safe-area-inset-top,0px));display:block;height:0;z-index:5}
+ .ah-grabber:before{content:'';position:absolute;left:50%;top:calc(4px + env(safe-area-inset-top,0px));width:38px;height:5px;margin-left:-19px;border-radius:3px;background:rgba(255,255,255,.35)}
+ .right-title #closeRight{background:rgba(255,255,255,.08)!important;border-color:transparent!important;border-radius:50%!important}
+ .expanded-buttons button.expanded-play{border-radius:50%!important;color:#17221a}
+ @keyframes ah-sheet-in{from{transform:translateY(100%)}to{transform:none}}
+ @keyframes ah-sheet-out{from{transform:translateY(var(--ah-dy,0px))}to{transform:translateY(100%)}}
+
+ /* dialogs become bottom sheets */
+ dialog.modal[open]:not(#vaultDialog){margin:auto 0 0!important;width:100%!important;max-width:100%!important;max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top,0px) - 8px))!important;border-radius:22px 22px 0 0!important;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;overflow:auto;overscroll-behavior:contain;animation:ah-sheet-in .38s var(--ah-spring) both}
+ dialog.modal::backdrop{background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+
+ /* toast: a pill above the mini player */
+ .toast{border-radius:999px!important;background:rgba(40,41,60,.92)!important;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:.5px solid rgba(255,255,255,.12)!important;box-shadow:0 8px 24px rgba(0,0,0,.35)!important}
+}
+@media (max-width:720px) and (prefers-reduced-motion:reduce){
+ .right.mobile-open,.right.mobile-open.ah-closing,dialog.modal[open]{animation:none!important}
+ button:active,.tile:active,.cx-tile:active{transform:none}
+}
+@media (max-width:720px){
+ #right.mobile-open #nowArtist{white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+}
+@media (max-width:720px){
+ /* library rows: title gets the room; quality badge lives in Now Playing; 44 px targets for ♡ and ··· */
+ .table .row{grid-template-columns:minmax(0,1fr) 44px 40px!important}
+ .table .row>td:has(>.tag){display:none!important}
+ .table .row td button[data-action="fav"],.table .row td button[data-action="more"]{width:44px!important;height:44px;display:grid;place-items:center;font-size:19px}
+ .table .row td button[data-action="more"]{width:40px!important;color:#a8a5bd}
+ .table .row.ah-held{transform:scale(.98);background:rgba(255,255,255,.06);transition:transform .2s var(--ah-spring),background-color .2s}
+
+ /* For you: one segment at a time instead of 24 stacked sections */
+ .ah-seg{position:sticky;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:6;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;margin:6px 0 16px;border-radius:11px;background:rgba(118,118,128,.24);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+ .ah-seg button{height:32px;border:0;border-radius:9px;background:transparent;color:#e9e6f5;font-size:13px;font-weight:600;transition:background-color .2s,color .2s}
+ .ah-seg button:hover{background:transparent;color:#e9e6f5}
+ .ah-seg button[aria-selected="true"]{background:rgba(255,255,255,.16);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+ #studio[data-ah-seg="mixes"] > [data-ah-s]:not([data-ah-s="mixes"]),#studio[data-ah-seg="stats"] > [data-ah-s]:not([data-ah-s="stats"]),#studio[data-ah-seg="discover"] > [data-ah-s]:not([data-ah-s="discover"]){display:none!important}
+ #studio .studio-hero{min-height:0!important;padding-top:8px!important;padding-bottom:4px!important}
+ #studio .studio-hero h1{font-size:30px!important;line-height:1.05!important;margin:4px 0 6px!important}
+ #studio .studio-hero p{font-size:14px!important;margin:0!important}
+ #studio .studio-orb{display:none!important}
+}
+@media (max-width:720px){
+ /* Now Playing shortcuts: iOS control tiles, icon over label - five fit in a row, so Visualize sits up top */
+ #right .expanded-actions,#right .pk-row{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:8px!important}
+ #right .pk-row{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+ #right .expanded-actions>button,#right .pk-row>button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:60px!important;min-height:60px!important;padding:6px 2px!important;border-radius:16px!important;font-size:11px!important;font-weight:600;line-height:1.1;white-space:nowrap;min-width:0;background:rgba(255,255,255,.07)!important;border:.5px solid rgba(255,255,255,.1)!important}
+ #right .expanded-actions>button .ah-ic,#right .pk-row>button .ah-ic{font-size:19px;line-height:1}
+ #right .expanded-actions>button .ah-lb,#right .pk-row>button .ah-lb{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+ #right .expanded-actions>#experienceNowVisual{color:var(--accent)}
+ #right .expanded-actions>button:disabled{opacity:.4}
+}
+@media (max-width:720px){#right .expanded-actions>#expandedFavorite,#right .expanded-actions>#expandedSource{display:none!important}
+ #right .expanded-actions>button .ah-lb{color:#e9e6f5}}
+
+/* The hidden glyph text takes a grid row of its own and pushed every icon about 5 px up: pack the rows to the middle. */
+html :is(#prev,#next,#play,#expandedPrev,#expandedNext,#expandedPlay,#expandedShuffle,#expandedRepeat,#closeRight){align-content:center;justify-content:center}
+html :is(#play,#expandedPlay){color:#17221a}
+@media (max-width:720px){
+ /* one page margin, and a top bar that uses exactly that margin (it was 8 px wider than the page, so every page slid sideways) */
+ .main{padding-left:var(--ah-pad,14px)!important;padding-right:var(--ah-pad,14px)!important}
+ .top{margin-left:calc(-1*var(--ah-pad,14px))!important;margin-right:calc(-1*var(--ah-pad,14px))!important;padding-left:var(--ah-pad,14px)!important;padding-right:var(--ah-pad,14px)!important}
+ .top .ah-chips{margin-left:calc(-1*var(--ah-pad,14px));margin-right:calc(-1*var(--ah-pad,14px));padding:2px var(--ah-pad,14px)}
+ .main>.top>#cxMenu.cx-menu:not(#profile):not(#mobileNow){order:-1;flex:0 0 44px;width:44px!important;min-width:44px!important;height:44px!important;padding:0!important;margin:0!important;align-items:center;justify-content:center;border-radius:14px;background:rgba(255,255,255,.06)}
+ .main>.top>#cxMenu.cx-menu:not(#profile):not(#mobileNow) span{display:none}
+ .main>.top>#cxMenu svg{width:20px;height:20px}
+ .main>.top>.search{flex:1 1 0!important;width:auto!important;min-width:0!important}
+ /* bigger touch areas without moving anything */
+ .player :is(#prev,#next,#cxMiniAdd),.right .vd-open,.right #nowQuality{position:relative}
+ .player :is(#prev,#next)::after{content:'';position:absolute;inset:-2px -5px;width:44px;height:47px}
+ .player #cxMiniAdd::after{content:'';position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+ #right .expanded-actions>button .ah-lb,#right .pk-row>button .ah-lb{font-size:11px;letter-spacing:0}
+ /* the header of Now Playing on narrow phones: title on one line, nothing cut off at the edge */
+ #right .right-title{gap:8px;min-width:0}
+ #right .right-title :is(#cxHeadFrom,.cx-head-from){flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #right .right-title :is(#cxHeadFrom,.cx-head-from) *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #right .right-title #nowQuality{flex:0 0 auto}
+}
+/* Settings: the switch sits at the end of its row, like iOS, instead of a giant tick box above the words */
+dialog.modal label:has(>input[type=checkbox]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px;row-gap:2px;min-height:48px;padding:4px 0;cursor:pointer;font-size:15px;line-height:1.35}
+dialog.modal label:has(>input[type=checkbox])>:not(input){grid-column:1;font-size:12px;line-height:1.4;opacity:.8}
+dialog.modal label>input[type=checkbox]{-webkit-appearance:none;appearance:none;grid-column:2;grid-row:1/span 3;order:2;box-sizing:border-box;width:51px!important;height:31px!important;min-width:51px!important;min-height:31px!important;margin:0!important;padding:0!important;border:0!important;border-radius:16px!important;background:rgba(120,120,128,.36)!important;position:relative;cursor:pointer;transition:background-color .2s}
+dialog.modal label>input[type=checkbox]::after{content:'';position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .22s cubic-bezier(.22,.9,.24,1)}
+dialog.modal label>input[type=checkbox]:checked{background:var(--accent,#c3ef87)!important}
+dialog.modal label>input[type=checkbox]:checked::after{transform:translateX(20px)}
+dialog.modal label>input[type=checkbox]:focus-visible{outline:2px solid var(--accent,#c3ef87);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){dialog.modal label>input[type=checkbox],dialog.modal label>input[type=checkbox]::after{transition:none}}
+
+/* song rows: the artist line is plain text on phones, so it needs no button height (44 px pushed it away from the title) */
+@media (max-width:860px){ #rows .sub .cx-link{min-height:0!important;height:auto!important;display:inline!important;line-height:inherit!important} #rows .sub{line-height:1.35}
+ #rows .track{align-items:center}}
+/* a phone on its side: Now Playing ends above the player bar, and the page keeps no orphan phone buttons */
+@media (min-width:721px) and (max-height:480px){
+ #right.mobile-open{bottom:106px!important;height:auto!important;padding-bottom:16px!important}
+ #right.mobile-open .now-title{font-family:'Space Grotesk',system-ui,sans-serif!important}
+ #right.mobile-open #closeRight{width:44px;height:44px}
+ .main>.top #mobileNow{display:none}
+}
+@media (min-width:721px) and (max-height:480px){
+ #right.mobile-open>#nowArt{width:min(100%,30vh);margin:0 auto 8px}
+ #right.mobile-open .cx-headfrom small{white-space:nowrap;letter-spacing:.08em}
+}
+@media (max-width:720px){.experience-home-signals>:last-child:nth-child(odd){grid-column:1/-1}} /* no lone half-width card */
+/* Now Playing is a flex column: there, centred margins shrink a block to its contents, so the slider sat inside the title's edges. */
+@media (max-width:720px) and (orientation:portrait){#right.mobile-open>:is(.right-title,.mobile-expanded-controls,.tabs,.lyrics,#queuePanel){width:100%;box-sizing:border-box}}
+
+/* Keep desktop timestamps from shifting the seek target during playback. */
+@media (min-width:721px){
+ .player .seek :is(#elapsed,#total){flex:0 0 5ch;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .player #seek{touch-action:none}
+}

@@ -1,1024 +1,218 @@
-import { studio } from "./studio-plus.js";
-import { createRoom } from "./room.js";
-import { get, save, openDB, dbGet, dbPut } from "./storage.js";
-import { playOrder, makeMix } from "./order.mjs";
-function resetUpcoming() {
-  upcoming = playOrder(order, current?.id, settings.shuffle);
+{const l=document.getElementById('webfonts'),on=()=>{l.media='all'};if(l)l.sheet?on():l.addEventListener('load',on,{once:true})} // fonts never hold up the first paint
+'use strict';
+const $=id=>document.getElementById(id), audio=$('audio'), get=(k,d)=>{try{return JSON.parse(localStorage.getItem('afterhours:'+k))??d}catch{return d}}, save=(k,v)=>{try{localStorage.setItem('afterhours:'+k,JSON.stringify(v));return true}catch(e){/* full or blocked: the music must go on, and you should know */if(!save.told){save.told=true;setTimeout(()=>toast('This browser’s storage is full, so recent changes may not be kept after you close the app.'),0)}return false}}, esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), fmt=s=>Number.isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'—', gradients=['linear-gradient(135deg,#e3a95e,#65492f 55%,#1f292d)','linear-gradient(135deg,#b9b6c0,#555b76 50%,#242837)','linear-gradient(135deg,#c77c65,#633735 60%,#261d29)','linear-gradient(135deg,#9aab8b,#48645e 55%,#142d2b)','linear-gradient(135deg,#a6a0d3,#655583 54%,#2a233c)'];
+const demoTitles=['Golden Hour','Night Transit','Slow Orbit','Still Water','Violet Signal'];
+const demo=demoTitles.map((title,i)=>({id:'demo-'+i,title,artist:'Afterhours Originals',album:'Sound Studies · Demo',quality:'WAV',duration:24,art:i,demo:true,src:'demo-'+i+'.wav',lyrics:'[00:00.00]Original instrumental demo\n[00:06.00]No sung lyrics\n[00:12.00]Sample synchronized text\n[00:18.00]Import an LRC to see your own lyrics'}));
+let imported=get('imported-metadata',[]);
+let tracks=[], favorites=new Set(get('favorites',[])), playlists=get('playlists',[]), recent=get('recent',[]), queue=get('queue',[]), settings=get('settings',{volume:.8,autoNext:true,shuffle:false,repeat:false,hideDemo:false}), current=null, view='home', tab='lyrics', chosen=null, lyricLines=[], activeLine=-1, remote=get('remote',[]), local=[], db, toastTimer;
+function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3500)}
+function autoPicks(){const a=new Set();try{const f=window.AfterhoursFlow?.state?.().flowPick;if(f)a.add(f)}catch{}try{for(const p of window.AfterhoursDJ?.state?.().plan||[])a.add(p.id)}catch{}return a}
+function persist(){const auto=autoPicks();save('favorites',[...favorites]);save('playlists',playlists);save('recent',recent);save('queue',queue.filter(id=>!auto.has(id)));save('settings',settings);dispatchEvent(new Event('afterhours:state'))}
+function openDB(){return new Promise((res,rej)=>{const req=indexedDB.open('afterhours-library',1);req.onupgradeneeded=()=>req.result.createObjectStore('tracks',{keyPath:'id'});req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error)})}
+function dbGet(){return new Promise((res,rej)=>{let r=db.transaction('tracks').objectStore('tracks').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function dbPut(items){return new Promise((res,rej)=>{let tx=db.transaction('tracks','readwrite'),s=tx.objectStore('tracks');for(let item of items)s.put(item);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)})}
+function playable(t){return !!(t?.src||t?.blob||t?.vault)&&!t.missing}
+function norm(s){return String(s??'').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')}
+let vaultTracks=[],requestedRows=[],playRequest=0,vaultFetch=null;
+// Use a complete recording identity. Preserve combining marks in Indic scripts.
+function linkedRecording(request, candidates) {
+ const key = s => String(s || '').normalize('NFC').toLowerCase().trim().replace(/\s+/g,' ');
+ const same = (a,b) => !!key(a) && key(a) === key(b);
+ const matches = candidates.filter(t => playable(t) && !t.demo && !t.vault &&
+  (request.versions || []).some(v => same(t.title,v.title || request.title) &&
+   same(t.artist,v.artist || request.artist) && same(t.album,v.album) &&
+   t.duration > 0 && v.duration > 0 && Math.abs(t.duration-v.duration) <= 2));
+ return matches.length === 1 ? matches[0] : null;
 }
-
-const $ = (id) => document.getElementById(id),
-  audio = $("audio"),
-  esc = (s) =>
-    String(s ?? "").replace(
-      /[&<>"']/g,
-      (c) =>
-        ({
-          "&": "&amp;",
-          "<": "&lt;",
-          ">": "&gt;",
-          '"': "&quot;",
-          "'": "&#39;",
-        })[c],
-    ),
-  fmt = (s) =>
-    Number.isFinite(s)
-      ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0")
-      : "—";
-const demoTitles = [
-  "Golden Hour",
-  "Night Transit",
-  "Slow Orbit",
-  "Still Water",
-  "Violet Signal",
-];
-const demo = demoTitles.map((title, i) => ({
-  id: "demo-" + i,
-  title,
-  artist: "Afterhours Originals",
-  album: "Sound Studies · Demo",
-  quality: "WAV",
-  duration: 24,
-  art: i,
-  demo: true,
-  src: "demo-" + i + ".wav",
-  lyrics:
-    "[00:00.00]Original instrumental demo\n[00:06.00]No sung lyrics\n[00:12.00]Sample synchronized text\n[00:18.00]Import an LRC to see your own lyrics",
-}));
-let tracks = [],
-  favorites = new Set(get("favorites", [])),
-  playlists = get("playlists", []),
-  recent = get("recent", []),
-  queue = get("queue", []),
-  settings = get("settings", {
-    volume: 0.8,
-    autoNext: true,
-    shuffle: false,
-    repeat: false,
-    hideDemo: false,
-  }),
-  current = null,
-  view = "home",
-  tab = "lyrics",
-  chosen = null,
-  lyricLines = [],
-  activeLine = -1,
-  remote = get("remote", []),
-  local = [],
-  db,
-  toastTimer;
-function toast(s) {
-  $("toast").textContent = s;
-  $("toast").style.display = "block";
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").style.display = "none"), 3500);
-}
-function persist() {
-  save("favorites", [...favorites]);
-  save("playlists", playlists);
-  save("recent", recent);
-  save("queue", queue);
-  save("settings", settings);
-}
-// Share the streaming app's accent-insensitive word matching and stable ranking.
-const foldText = value => String(value ?? "").normalize("NFKD")
-  .replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const searchKeys = new WeakMap();
-function searchTracks(all, query) {
-  const text = foldText(query).trim();
-  if (!text) return all;
-  const words = text.split(/\s+/);
-  const ranked = Array.from({length: 6}, () => []);
-  for (const t of all) {
-    let key = searchKeys.get(t);
-    if (!key || key.t !== t.title || key.a !== t.artist || key.b !== t.album) {
-      const title = foldText(t.title), artist = foldText(t.artist);
-      key = {t:t.title, a:t.artist, b:t.album, title, artist,
-        all: title + " " + artist + " " + foldText(t.album)};
-      searchKeys.set(t, key);
-    }
-    if (!words.every(word => key.all.includes(word))) continue;
-    const rank = key.title === text ? 0 : key.title.startsWith(text) ? 1 :
-      key.artist.startsWith(text) ? 2 : key.title.includes(text) ? 3 :
-      key.artist.includes(text) ? 4 : 5;
-    ranked[rank].push(t);
-  }
-  return ranked.flat();
-}
-const trackIndex = new Map();
-function trackBy(id) {
-  return trackIndex.get(id);
-}
-function list() {
-  const q = $("search").value.trim();
-  if (q) return searchTracks(tracks, q);
-  return view === "favorites"
-      ? tracks.filter((t) => favorites.has(t.id))
-      : view === "recent"
-        ? recent.map(trackBy).filter(Boolean)
-        : view.startsWith("pl:")
-          ? (playlists.find((p) => p.id === view.slice(3))?.ids ?? [])
-              .map(trackBy)
-              .filter(Boolean)
-          : tracks;
-}
-function parseLRC(s) {
-  return (s || "")
-    .split(/\r?\n/)
-    .flatMap((l) => {
-      let tags = [...l.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)],
-        txt = l.replace(/\[[^\]]*\]/g, "").trim();
-      return tags
-        .map((m) => ({
-          time: +m[1] * 60 + +m[2] + +(m[3] ? "0." + m[3] : 0),
-          text: txt,
-        }))
-        .filter((x) => x.text);
-    })
-    .sort((a, b) => a.time - b.time);
-}
-async function loadLyrics(t) {
-  activeLine = -1;
-  lyricLines = [];
-  $("lyricPanel").textContent = "Loading lyrics…";
-  let s = t.lyrics || "";
-  if (t.lrc) {
-    try {
-      let r = await fetch(t.lrc);
-      if (!r.ok) throw Error();
-      s = await r.text();
-    } catch {
-      s = "";
-    }
-  }
-  if (current?.id !== t.id) return;
-  lyricLines = parseLRC(s);
-  $("lyricPanel").innerHTML = lyricLines.length
-    ? lyricLines
-        .map(
-          (l, i) =>
-            '<button class="line" data-line="' +
-            i +
-            '">' +
-            esc(l.text) +
-            "</button>",
-        )
-        .join("")
-    : '<div class="empty">No synchronized lyrics yet. Import a matching .lrc file to follow along.</div>';
-  updateTime();
-}
-let objectURL = null;
-function updateTime() {
-  $("elapsed").textContent = fmt(audio.currentTime);
-  $("total").textContent = fmt(audio.duration);
-  $("seek").value = audio.duration
-    ? (audio.currentTime / audio.duration) * 1000
-    : 0;
-  let i = lyricLines.findLastIndex((l) => l.time <= audio.currentTime);
-  if (i !== activeLine) {
-    activeLine = i;
-    room.refresh();
-    document
-      .querySelectorAll(".line")
-      .forEach((b, j) => b.classList.toggle("current", j === i));
-    if (i >= 0)
-      $("lyricPanel")
-        .querySelector('[data-line="' + i + '"]')
-        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }
-}
-function switchTab(t) {
-  tab = t;
-  $("lyricTab").classList.toggle("active", t === "lyrics");
-  $("queueTab").classList.toggle("active", t === "queue");
-  $("lyricPanel").classList.toggle("hide", t !== "lyrics");
-  $("queuePanel").classList.toggle("hide", t !== "queue");
-}
-const icon = (name) =>
-  '<svg aria-hidden="true"><use href="assets/icons.svg#' + name + '"/></svg>';
-document
-  .querySelectorAll("[data-icon]")
-  .forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
-const state = (id, on) => $(id).setAttribute("aria-pressed", String(on));
-const cover = (t) => "cover" + (Number(t?.art) % 5 || 0);
-const artwork = (t) =>
-  t?.cover
-    ? '<img loading="lazy" referrerpolicy="no-referrer" alt="" src="' +
-      esc(t.cover) +
-      '">'
-    : "";
-document.addEventListener(
-  "error",
-  (e) => {
-    if (e.target.matches?.(".art img, .hero img")) e.target.remove();
-  },
-  true,
-);
-const art = (t) =>
-  '<span class="art ' + cover(t) + '">' + artwork(t) + "</span>";
-const label = (t) =>
-  '<span class="meta"><b>' +
-  esc(t.title) +
-  "</b><small>" +
-  esc(t.artist) +
-  "</small></span>";
-const room = createRoom({
-  audio,
-  art,
-  fmt,
-  toast,
-  toggle,
-  lyrics: () => ({ lines: lyricLines, index: activeLine }),
-});
-let spot = 0,
-  order = [],
-  upcoming = [],
-  past = [];
-const plus = studio({
-  audio,
-  tracks: () => tracks,
-  current: () => current,
-  lines: () => ({ lines: lyricLines, index: activeLine }),
-  prev: previous,
-  next,
-  toggle,
-  toast,
-  esc,
-  fmt,
-  volume: () => settings.volume,
-  canFade: () =>
-    settings.autoNext &&
-    !settings.repeat &&
-    $("timer").value === "off" &&
-    !$("region").textContent,
-  peek: () => trackBy(queue[0] ?? upcoming[0]),
-  likes: () => tracks.filter((t) => favorites.has(t.id)),
-  enqueue(t) {
-    queue.push(t.id);
-    persist();
-    renderQueue();
-  },
-  saveList(name, items) {
-    playlists.push({
-      id: crypto.randomUUID(),
-      name,
-      ids: items.map((t) => t.id),
+// Read local blobs only. Keep original library names and IDs intact.
+const localFacts = new WeakMap();
+let readingFacts = false;
+async function inspectLocalCopies() {
+ if (readingFacts || !window.AfterhoursImport?._tags) return;
+ readingFacts = true;
+ try {
+  for (const t of local) {
+   if (!t.blob || localFacts.has(t.blob)) continue;
+   localFacts.set(t.blob, null);
+   try {
+    const tags = await window.AfterhoursImport._tags(t.blob);
+    if (!tags.album || !tags.artist || !tags.title) continue;
+    const duration = await new Promise(resolve => {
+     const probe = document.createElement('audio'), url = URL.createObjectURL(t.blob);
+     const done = () => {
+      clearTimeout(timer);
+      probe.onloadedmetadata = probe.onerror = null;
+      resolve(probe.duration);
+      probe.removeAttribute('src');
+      URL.revokeObjectURL(url);
+     };
+     const timer = setTimeout(done,4000);
+     probe.preload = 'metadata';
+     probe.onloadedmetadata = probe.onerror = done;
+     probe.src = url;
     });
-    persist();
-    render();
-  },
-  play(items, dj = false, { priority = false } = {}) {
-    if (!items.length) return;
-    if (priority) {
-      queue.unshift(...items.slice(1).map((t) => t.id));
-      persist();
-      renderQueue();
-      if (current !== items[0]) playTrack(items[0]);
-      else if (audio.paused) start();
-      return;
-    }
-    order = items.map((t) => t.id);
-    if (current !== items[0]) playTrack(items[0]);
-    else if (audio.paused) start();
-    resetUpcoming();
-    if (dj) upcoming = [...order.slice(1), order[0]];
-    renderQueue();
-  },
-});
-function rebuild() {
-  tracks = [...local, ...remote, ...(settings.hideDemo ? [] : demo)];
-  trackIndex.clear();
-  for (const t of tracks) if (!trackIndex.has(t.id)) trackIndex.set(t.id, t);
-  spot = 0;
-  if (!current || !trackBy(current.id)) {
-    order = tracks.map((t) => t.id);
-    let t = trackBy(get("last", "")) || tracks[0];
-    if (t) return playTrack(t, false);
-  } else {
-    current = trackBy(current.id);
-    loadLyrics(current);
-    order = order.filter(trackBy);
-    if (!order.length) order = tracks.map((t) => t.id);
+    if (Number.isFinite(duration) && duration > 0) localFacts.set(t.blob,{...tags,duration});
+   } catch {}
   }
-  resetUpcoming();
-  render();
+ } finally { readingFacts = false; rebuild(); }
 }
-function picks() {
-  if (tracks.length <= 5) return tracks;
-  const start = Math.floor(Date.now() / 86400000) % tracks.length;
-  return Array.from(
-    { length: 5 },
-    (_, i) => tracks[(start + i) % tracks.length],
-  );
+function rebuild(){let sources=[...local,...remote,...vaultTracks];let placeholders=imported.map((t,i)=>{let matches=sources.filter(f=>norm(f.title)===norm(t.title)&&norm(f.artist)===norm(t.artist));let exact=matches.filter(f=>norm(f.album)===norm(t.album));let found=exact.length===1?exact[0]:exact.length>1?exact.find(x=>x.vault)||exact[0]:matches.length===1&&!matches[0].vault?matches[0]:null;return found?{...t,...found,id:t.id,title:t.title,artist:t.artist,album:t.album}: {...t,quality:'MISSING',missing:true,art:i%5}});tracks=[...sources,...placeholders,...(settings.hideDemo?[]:demo)];
+const requested=AfterhoursVault.getRequests();
+if(requested.length){
+ const copies = [...local.map(t => ({...t,...localFacts.get(t.blob)})),...remote];
+ if (local.some(t => t.blob && !localFacts.has(t.blob))) inspectLocalCopies();
+ requestedRows=requested.map((r,i)=>{
+  const exact=vaultTracks.find(t=>Number(t.vault?.requestNumber)===Number(r.number));
+  const fallback=!exact?vaultTracks.find(t=>{
+   if(norm(t.title)!==norm(r.title)&&!(r.versions||[]).some(v=>norm(v.title||r.title)===norm(t.title)))return false;
+   if(norm(t.artist)!==norm(r.artist)&&!(r.versions||[]).some(v=>norm(v.artist||r.artist)===norm(t.artist)))return false;
+   return (r.versions||[]).some(v=>norm(t.album)===norm(v.album)&&Math.abs((t.duration||0)-(v.duration||0))<=2);
+  }):null;
+  const found=exact||fallback||linkedRecording(r,copies),ref=r.versions?.[0];
+  return found?{...found,requestedNumber:r.number}:{id:'request-'+r.number,title:r.title,artist:r.artist,album:ref?.album||'Requested recording',duration:ref?.duration,quality:'NOT AVAILABLE',missing:true,art:i%5,requestedNumber:r.number};
+ });
+}else{
+ const unique=new Map();for(const t of placeholders){const k=norm(t.title)+'|'+norm(t.artist);if(!unique.has(k)||(!playable(unique.get(k))&&playable(t)))unique.set(k,t)}requestedRows=[...unique.values()];
 }
-function spotlight() {
-  const t = picks()[spot];
-  if (!t) return;
-  $("hero").className = "hero " + cover(t);
-  const hero = $("hero");
-  if (hero.querySelector("img")?.src !== t.cover) {
-    hero.querySelector("img")?.remove();
-    hero.insertAdjacentHTML("afterbegin", artwork(t));
-  }
-  $("feature").textContent = t.title;
-  $("byline").textContent = t.artist + "   ·   " + t.album;
-  $("dots").innerHTML = picks()
-    .map(
-      (x, i) =>
-        '<button data-spot="' +
-        i +
-        '" aria-label="Feature ' +
-        esc(x.title) +
-        '" aria-current="' +
-        (spot === i) +
-        '"></button>',
-    )
-    .join("");
-  state("like", favorites.has(t.id));
-  const playing = t === current && !audio.paused;
-  $("playAll").innerHTML =
-    icon(playing ? "pause" : "play") + (playing ? "Pause" : "Play now");
+window.AfterhoursConnect?.prune?.();render()}
+function importMetadata(data,auto=false){if(!Array.isArray(data.playlists))throw Error('Expected an export containing playlists');let byKey=new Map(imported.map(t=>[[t.title,t.artist,t.album].join('\u001f'),t]));let added=0,sigs=get('import-sigs',{});for(let p of data.playlists){if(typeof p.name!=='string'||!Array.isArray(p.tracks))continue;let id='import-'+String(p.id||p.name);let ids=p.tracks.filter(t=>typeof t.title==='string'&&typeof t.artist==='string').map(t=>{let key=[t.title,t.artist,String(t.album||'')].join('\u001f');if(!byKey.has(key)){byKey.set(key,{id:'metadata-'+crypto.randomUUID(),title:t.title,artist:t.artist,album:String(t.album||''),duration:Number(t.duration)||undefined});}return byKey.get(key).id});let existing=playlists.find(x=>x.id===id),sig=JSON.stringify([p.name,p.tracks.map(t=>[t?.title,t?.artist,t?.album||''].join('|'))]),old=sigs[id];sigs[id]=sig;if(auto){if(old===sig||(old===undefined&&existing))continue;if(old!==undefined&&!existing)continue;if(existing){const have=new Set(existing.ids);existing.ids.push(...ids.filter(i=>!have.has(i)));added++;continue}}if(existing){existing.name=p.name;existing.ids=ids}else playlists.push({id,name:p.name,ids});added++}save('import-sigs',sigs);imported=[...byKey.values()];save('imported-metadata',imported);persist();if(auto){if(added)rebuild();return added}if(added){view='pl:'+('import-'+String(data.playlists[0].id||data.playlists[0].name));$('search').value='';rebuild()}toast('Imported '+added+' playlists • add audio to play tracks');return added}
+const metaButton=document.createElement('button');metaButton.className='nav';metaButton.title='Import playlist';metaButton.innerHTML='<i>⇧</i><span>Import playlists</span>';$('newPlaylist').after(metaButton);const metaFile=document.createElement('input');metaFile.type='file';metaFile.accept='.json,.txt,application/json';metaFile.hidden=true;document.body.append(metaFile);metaButton.onclick=()=>metaFile.click();metaFile.onchange=async()=>{try{let f=metaFile.files[0];if(f)importMetadata(JSON.parse(await f.text()))}catch(e){toast('Import failed: '+e.message)}finally{metaFile.value=''}};
+function art(t){return '<div class="art" style="--art:'+gradients[(t?.art??0)%gradients.length]+'">'+esc(t?.title?.[0]??'✳︎')+'</div>'}
+// Asked thousands of times per list, so it remembers where each song sits and checks that it is still there.
+const trackAt=new Map();let trackAtOf=null,trackAtLen=-1;
+function trackBy(id){let t=tracks[trackAt.get(id)];if(t?.id===id)return t;if(trackAtOf!==tracks||trackAtLen!==tracks.length){trackAt.clear();for(let i=tracks.length-1;i>=0;i--)trackAt.set(tracks[i].id,i);trackAtOf=tracks;trackAtLen=tracks.length;t=tracks[trackAt.get(id)];if(t?.id===id)return t}return tracks.find(t=>t.id===id)||requestedRows.find(t=>t.id===id)}
+// Library search: every typed word must appear somewhere in title, artist or album, in any order, accents
+// ignored. Best matches first; equal matches keep the list's own order.
+const foldText=v=>String(v??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),searchKeys=new WeakMap();
+function searchKey(t){let k=searchKeys.get(t);if(!k||k.t!==t.title||k.a!==t.artist||k.b!==t.album){k={t:t.title,a:t.artist,b:t.album,title:foldText(t.title),artist:foldText(t.artist)};k.all=k.title+' '+k.artist+' '+foldText(t.album);searchKeys.set(t,k)}return k}
+function searchTracks(a,text){const q=foldText(text).trim();if(!q)return a;const ws=q.split(/\s+/),hits=Array.from({length:6},()=>[]);for(const t of a){const k=searchKey(t);if(!ws.every(w=>k.all.includes(w)))continue;hits[k.title===q?0:k.title.startsWith(q)?1:k.artist.startsWith(q)?2:k.title.includes(q)?3:k.artist.includes(q)?4:5].push(t)}return hits.flat()}
+// While searching, draw the first rows only; "Show all" draws the rest.
+const SEARCH_ROWS=60;let searchAll='',searchFrame=0;
+// Typing does not change playback, queue or visible playlist contents.
+function searchInput(){
+ cancelAnimationFrame(searchFrame);
+ searchFrame=requestAnimationFrame(()=>render('library-search'));
 }
-function sorted() {
-  let a = list(),
-    k = $("sort").value;
-  return k ? [...a].sort((x, y) => x[k].localeCompare(y[k])) : a;
-}
-// Yield after each screenful so typing and transport controls stay responsive.
-let rowsJob = 0, searchFrame = 0;
-function paintRows(items, row) {
-  const job = ++rowsJob, el = $("rows");
-  // Keep the visible position stable when favoriting a row far down the list.
-  const first = $("main").scrollTop ? Math.max(40, el.childElementCount) : 40;
-  let at = 0;
-  function draw() {
-    if (job !== rowsJob) return;
-    const chunk = items.slice(at, at ? at + 40 : first);
-    const html = chunk.map((t, i) => row(t, at + i)).join("");
-    if (!at) el.innerHTML = html;
-    else el.insertAdjacentHTML("beforeend", html);
-    at += chunk.length;
-    if (at < items.length) requestAnimationFrame(draw);
-  }
-  draw();
-}
-function render(searchOnly = false) {
-  cancelAnimationFrame(searchFrame);
-  let a = sorted(),
-    q = $("search").value.trim();
-  $("home").hidden = view !== "home" || !!q || !tracks.length;
-  $("listTitle").textContent = q
-    ? "Search results"
-    : {
-        home: "Your collection",
-        all: "All tracks",
-        favorites: "Favorites",
-        recent: "Recently played",
-      }[view] ||
-      playlists.find((p) => p.id === view.slice(3))?.name ||
-      "Playlist";
-  $("count").textContent = a.length + (a.length === 1 ? " track" : " tracks");
-  $("empty").classList.toggle("hide", a.length > 0);
-  paintRows(a,
-      (t, i) =>
-        '<div class="row' + (current?.id === t.id && !audio.paused ? " playing" : "") + '" data-id="' +
-        esc(t.id) +
-        '"><button class="song" title="Play ' +
-        esc(t.title) +
-        '"><span class="index">' +
-        (i + 1) +
-        "</span>" +
-        art(t) +
-        label(t) +
-        '</button><span class="album">' +
-        esc(t.album) +
-        '</span><span class="quality">' +
-        esc(t.quality) +
-        '</span><button data-action="fav" aria-pressed="' +
-        favorites.has(t.id) +
-        '" aria-label="Favorite ' +
-        esc(t.title) +
-        '">' +
-        icon("heart") +
-        "</button><time>" +
-        fmt(t.duration) +
-        '</time><button data-action="more" aria-label="Options for ' +
-        esc(t.title) +
-        '">' +
-        icon("ellipsis") +
-        "</button></div>",
-  );
-  if (searchOnly === true) {
-    document.querySelectorAll("[data-view]").forEach((b) =>
-      b.classList.toggle("active", !q && b.dataset.view === view));
-    return;
-  }
-  $("cards").innerHTML = picks()
-    .map(
-      (t) =>
-        '<button class="tile" data-id="' +
-        esc(t.id) +
-        '">' +
-        art(t) +
-        label(t) +
-        "</button>",
-    )
-    .join("");
-  $("playlistNav").innerHTML =
-    playlists
-      .map(
-        (p) =>
-          '<button data-view="pl:' +
-          esc(p.id) +
-          '">' +
-          icon("list-music") +
-          "<span>" +
-          esc(p.name) +
-          "</span></button>",
-      )
-      .join("") ||
-    '<button id="first">' + icon("plus") + "New playlist</button>";
-  document
-    .querySelectorAll("[data-view]")
-    .forEach((b) =>
-      b.classList.toggle("active", !q && b.dataset.view === view),
-    );
-  renderNow();
-  renderQueue();
-}
-function renderNow() {
-  plus.status();
-  room.setTrack(current);
-  for (let id of ["nowArt", "miniArt"])
-    $(id).innerHTML = current ? art(current) : icon("disc-3");
-  $("nowTitle").textContent = $("miniTitle").textContent =
-    current?.title ?? "Select a track";
-  $("nowArtist").textContent = $("miniArtist").textContent =
-    current?.artist ?? "Add music to begin";
-  state("miniFav", favorites.has(current?.id));
-  state("shuffle", settings.shuffle);
-  state("repeat", settings.repeat);
-  $("play").title = audio.paused ? "Play" : "Pause";
-  $("play").innerHTML = icon(audio.paused ? "play" : "pause");
-  $("mute").innerHTML = icon(
-    audio.muted || !audio.volume ? "volume-x" : "volume-2",
-  );
-  $("mute").title = audio.muted ? "Unmute" : "Mute";
-  document
-    .querySelectorAll("[data-id]")
-    .forEach((b) =>
-      b.classList.toggle(
-        "playing",
-        b.dataset.id === current?.id && !audio.paused,
-      ),
-    );
-  spotlight();
-}
-function start() {
-  audio.play().catch((e) => {
-    if (e.name !== "AbortError")
-      toast("Unable to play this file. Check its format or connection.");
-  });
-}
-function playTrack(t, play = true) {
-  if (!t) return;
-  if (play && current && current !== t)
-    past = [current.id, ...past].slice(0, 100);
-  current = t;
-  plus.change(t);
-  if ("mediaSession" in navigator && window.MediaMetadata)
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: t.title,
-      artist: t.artist,
-      album: t.album,
-    });
+function list(){let a=view==='home'&&requestedRows.length?requestedRows:view==='requestAll'?requestedRows:view==='available'?requestedRows.filter(playable):view==='lossless'?requestedRows.filter(t=>playable(t)&&String(t.quality).toUpperCase()==='FLAC'):view==='unavailable'?requestedRows.filter(t=>!playable(t)):view==='favorites'?tracks.filter(t=>favorites.has(t.id)):view==='recent'?recent.map(trackBy).filter(Boolean):view.startsWith('pl:')?(playlists.find(p=>p.id===view.slice(3))?.ids??[]).map(trackBy).filter(Boolean):window.AfterhoursConnect?.viewList?.(view)||tracks;const q=$('search').value;if(window.AfterhoursFilters)a=AfterhoursFilters.apply(a,view,q.trim());return searchTracks(a,q)}
+// The song list is the heaviest thing on screen (about 20 nodes a row; 500 songs ≈ 11k nodes). Re-building it on every
+// song change cost ~350 ms of layout on a fast Mac and stalled skips on iPhone. When only the playing song changed,
+// patch the two rows; otherwise paint the first screenful at once and the rest in small chunks between frames. Lists over
+// 200 songs keep only the rows near the screen (rows.js).
+// rowsReach: the song the first part must include, when Back returns to a place further down.
+let rowsSig='',rowsJob=0,songChangeOnly=false,rowsReach=null;
+function paintRows(list,row,tail=''){const el=$('rows'),sig=tail+'\u0001'+view+'\u0001'+$('search').value.trim()+'\u0001'+list.map(t=>t.id+(favorites.has(t.id)?'*':'')+(playable(t)?'':'!')+(t.quality||'')).join('\u0002');
+ const R=window.AfterhoursRows;
+ if(songChangeOnly&&sig===rowsSig&&(R?.on()||el.children.length===list.length+(tail?1:0))){R?.swap(list,row);const id=current?.id;el.querySelectorAll('tr.row.active').forEach(r=>{if(r.dataset.id!==id){r.classList.remove('active');const b=r.querySelector('[data-action="play"]');if(b)b.textContent=list.findIndex(t=>t.id===r.dataset.id)+1}});if(id){const r=el.querySelector('tr.row[data-id="'+CSS.escape(id)+'"]');if(r&&!r.classList.contains('active')){r.classList.add('active');const b=r.querySelector('[data-action="play"]');if(b)b.textContent='♫'}}return}
+ rowsSig=sig;const job=++rowsJob,to=rowsReach&&list.findIndex(t=>t.id===rowsReach.id);if(R?.paint(list,row,tail,view+'\u0001'+$('search').value.trim(),rowsReach&&{i:to<0?rowsReach.i:to}))return;
+ const first=Math.max(80,rowsReach?Math.min(1500,Math.max(rowsReach.i,to)+30):0);el.innerHTML=list.slice(0,first).map(row).join('')+(list.length<=first?tail:'');if(list.length<=first)return;
+ let at=first;const more=()=>{if(job!==rowsJob)return;const start=at,end=Math.min(list.length,at+Math.max(120,at>>3));el.insertAdjacentHTML('beforeend',list.slice(at,end).map((t,k)=>row(t,at+k)).join(''));at=end;if(at>=list.length&&tail)el.insertAdjacentHTML('beforeend',tail);dispatchEvent(new CustomEvent('afterhours:rows',{detail:{from:start}}));if(at<list.length)requestAnimationFrame(()=>setTimeout(more,0))};requestAnimationFrame(()=>setTimeout(more,0))}
+function render(reason){cancelAnimationFrame(searchFrame);const a=list(), q=$('search').value.trim();window.AfterhoursLook?.page(view,q);$('home').classList.toggle('hide',view!=='home'||!!q);$('studio').classList.toggle('hide',view!=='studio'||!!q);$('libraryListing').classList.toggle('hide',view==='studio'&&!q);view!=='home'||q?$('listTitle').setAttribute('aria-level','1'):$('listTitle').removeAttribute('aria-level');$('listTitle').textContent=q?'Search results':({home:'Your collection',all:'All tracks',requestAll:'All requested tracks',available:'Available tracks',lossless:'FLAC tracks',unavailable:'Not available tracks',favorites:'Favorites',recent:'Recently played'})[view]||playlists.find(p=>p.id===view.slice(3))?.name||window.AfterhoursConnect?.title?.(view)||'Playlist';$('count').textContent=a.length+(a.length===1?' track':' tracks');const available=requestedRows.filter(playable).length;$('availabilityTabs').classList.toggle('hide',!requestedRows.length);$('requestedCount').textContent=requestedRows.length;$('availableCount').textContent=available;$('losslessCount').textContent=requestedRows.filter(t=>playable(t)&&String(t.quality).toUpperCase()==='FLAC').length;$('unavailableCount').textContent=requestedRows.length-available;$('availabilityLabel').textContent=AfterhoursVault.getRequests().length?'Requested library':'Playlist catalogue';document.querySelectorAll('[data-availability]').forEach(b=>{const active=b.dataset.availability===view;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});$('empty').classList.toggle('hide',a.length>0);const cut=q&&searchAll!==q&&a.length>SEARCH_ROWS;paintRows((view==='home'&&!q?a.slice(0,12):cut?a.slice(0,SEARCH_ROWS):a),(t,i)=>'<tr class="row '+(current?.id===t.id?'active':'')+'" data-id="'+esc(t.id)+'"><td>'+(!playable(t)&&Number.isSafeInteger(Number(t.requestedNumber))?'<button data-action="cloud-import" title="Search and obtain '+esc(t.title)+' from authorized sources" aria-label="Get '+esc(t.title)+'">↓</button>':'<button data-action="play" title="Play '+esc(t.title)+'" aria-label="Play '+esc(t.title)+'">'+(current?.id===t.id?'♫':i+1)+'</button>')+'</td><td><div class="track">'+art(t)+'<div><b>'+esc(t.title)+'</b><span class="sub">'+esc(t.artist)+'</span></div></div></td><td class="album-col sub">'+esc(t.album)+'</td><td><span class="tag">'+esc(t.quality)+'</span></td><td class="duration-col sub">'+fmt(t.duration)+'</td><td><button data-action="fav" aria-label="Favorite '+esc(t.title)+'" style="color:'+(favorites.has(t.id)?'var(--accent)':'inherit')+'">'+(favorites.has(t.id)?'♥︎':'♡')+'</button></td><td><button data-action="more" aria-label="Options for '+esc(t.title)+'">···</button></td></tr>',(cut?'<tr><td colspan="7"><button type="button" data-search-all style="padding:12px;color:var(--accent)">Show all '+a.length+' matches</button></td></tr>':''));if(reason==='library-search'&&q){
+  window.AfterhoursMobile?.render();
+  window.AfterhoursExperience?.render();
+  window.AfterhoursConnect?.render();
+  return;
+ }
+ $('cards').innerHTML=(requestedRows.length?requestedRows:tracks).filter(playable).slice(0,5).map(t=>'<button class="tile" data-id="'+esc(t.id)+'">'+art(t)+'<strong>'+esc(t.title)+'</strong><span class="sub">'+esc(t.artist)+'</span></button>').join('');$('cardLabel').textContent=tracks.every(t=>t.demo)?'Original demo audio':'Your library';$('playlistNav').innerHTML=playlists.map(p=>'<button class="nav '+(view==='pl:'+p.id?'active':'')+'" data-view="pl:'+esc(p.id)+'"><i>♫</i><span>'+esc(p.name)+'</span></button>').join('');document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));renderNow();renderQueue();window.AfterhoursMobile?.render();window.AfterhoursStudio?.render();window.AfterhoursExperience?.render();window.AfterhoursConnect?.render()}
+function renderNow(){for(let id of ['nowArt','miniArt'])$(id).innerHTML=art(current);$('nowTitle').textContent=$('miniTitle').textContent=(current||loadingTrack)?.title??'No track selected';$('nowArtist').textContent=$('miniArtist').textContent=(current||loadingTrack)?.artist??'Select a song';$('nowQuality').textContent=current?.demo?'DEMO':current?.quality??'—';$('format').textContent=current?.quality??'SOURCE AUDIO';$('miniFav').textContent=current&&favorites.has(current.id)?'♥︎':'♡';$('play').textContent=audio.paused?'▶':'Ⅱ';$('play').title=$('play').ariaLabel=audio.paused?'Play':'Pause';$('shuffle').style.color=settings.shuffle?'var(--accent)':'';$('repeat').style.color=settings.repeat?'var(--accent)':'';window.AfterhoursMobile?.now();window.AfterhoursStudio?.now();window.AfterhoursExperience?.now();window.AfterhoursConnect?.now()}
+function parseLRC(s){return (s||'').split(/\r?\n/).flatMap(l=>{let tags=[...l.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)],txt=l.replace(/\[[^\]]*\]/g,'').trim();return tags.map(m=>({time:+m[1]*60+ +m[2]+ +(m[3]?'0.'+m[3]:0),text:txt})).filter(x=>x.text)}).sort((a,b)=>a.time-b.time)}
+async function loadLyrics(t){activeLine=-1;lyricLines=[];$('lyricPanel').textContent='Loading lyrics…';let s=t.lyrics||'';if(t.lrc){try{let r=await fetch(t.lrc);if(!r.ok)throw Error();s=await r.text()}catch{s=''}}if(current?.id!==t.id)return;lyricLines=parseLRC(s);$('lyricPanel').innerHTML=lyricLines.length?lyricLines.map((l,i)=>'<button class="line" data-line="'+i+'">'+esc(l.text)+'</button>').join(''):'<div class="empty">No synchronized lyrics yet. Import a matching .lrc file to follow along.</div>';updateTime()}
+let objectURL=null,pendingPlayTiming=null;
+audio.addEventListener('playing',()=>{const timing=pendingPlayTiming;if(!timing||timing.request!==playRequest||current?.id!==timing.id||audio.paused)return;pendingPlayTiming=null;const elapsed=Math.max(0,performance.now()-timing.start);window.AfterhoursStudio?.recordStartup(timing.request,elapsed);dispatchEvent(new CustomEvent('afterhours:loaded',{detail:{id:timing.id,ms:elapsed}}));});
+// The song being fetched: playTrack() clears `current` until it is ready. Next/previous count from it, and the lock screen shows it.
+// What the listener last asked for. When a stream breaks, Chromium says “paused” before it says “error”, so audio.paused cannot be
+// asked then: the song came back silent. null: this song has neither started nor been paused yet.
+let wantsSound=null;audio.addEventListener('play',()=>{wantsSound=true});audio.addEventListener('pause',()=>{if(!audio.error)wantsSound=false});
+let loadingTrack=null,failedId=null,loadPaused=false,failRun=0;const anchorId=()=>current?.id??loadingTrack?.id??failedId;
+function stopAudio(){audio.pause();audio.removeAttribute('src');audio.load();if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}}
+async function playTrack(t,play=true,forceBlob=false){if(!t)return;if(!playable(t)){toast('Audio not linked. Add your authorized audio file with matching title and artist.');return}if(!forceBlob&&blocked(t)){if(play)toast('You’re offline and “'+t.title+'” isn’t saved on this device.');return}if(!forceBlob){loadPaused=false;failedId=null};if(!navigating&&!forceBlob&&playable(t)&&(play||!audio.paused)){const f=anchorId();if(f&&f!==t.id){histBack.push(f);histBack.splice(0,histBack.length-200);histFwd=[]}}if(playable(t)&&!forceBlob)window.AfterhoursStudio?.finish('switch');const previousTiming=pendingPlayTiming;const request=++playRequest;pendingPlayTiming=play&&playable(t)?{id:t.id,request,start:forceBlob&&previousTiming?.id===t.id?previousTiming.start:performance.now()}:null;if(pendingPlayTiming)dispatchEvent(new CustomEvent('afterhours:loadstart',{detail:{id:t.id,start:pendingPlayTiming.start}}));AfterhoursVault.closeStream();audio.onerror=null;if(vaultFetch){vaultFetch.abort();vaultFetch=null}AfterhoursVault.focus?.(t.vault);if(!playable(t)){if(loadingTrack){loadingTrack=null;window.AfterhoursBackground?.release();stopAudio();renderNow()}toast('Audio not linked. Add your authorized audio file with matching title and artist.');return}const ready=t.vault&&!forceBlob&&(document.hidden||window.AfterhoursPlayback?.instantSwitch)&&AfterhoursVault.heldNow?.(t.vault);if(ready)t={...t,blob:ready};else if(t.vault){try{if(!(play&&window.AfterhoursBackground?.keepAlive()))stopAudio();current=null;loadingTrack=t;renderNow();vaultFetch=new AbortController();const url=forceBlob?null:await AfterhoursVault.openStream(t.vault);if(request!==playRequest)return;if(url){t={...t,src:url};audio.onerror=()=>{if(request===playRequest){const at=audio.currentTime,go=wantsSound??play,id=t.id,seek=()=>{if(current?.id!==id)return;audio.removeEventListener('loadedmetadata',seek);if(at>1)try{audio.currentTime=at}catch{}};audio.addEventListener('loadedmetadata',seek);setTimeout(()=>audio.removeEventListener('loadedmetadata',seek),3e4);playTrack(t,go,true)}}}else{const blob=await AfterhoursVault.audioBlob(t.vault,vaultFetch.signal);if(request!==playRequest)return;t={...t,blob}}}catch(e){if(request===playRequest){pendingPlayTiming=null;loadingTrack=null;window.AfterhoursBackground?.release();stopAudio();renderNow();if(e.name!=='AbortError'){dispatchEvent(new Event('afterhours:loadfail'));toast('Unable to load track: '+e.message);failedId=t.id;if(play&&++failRun<=3){if(document.hidden)next();else setTimeout(()=>{if(request===playRequest&&!current&&!loadingTrack)next()},1200)}}}return}}loadingTrack=null;current=t;if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}audio.src=t.blob?(objectURL=URL.createObjectURL(t.blob)):t.src;if(t.vault){current={...t};delete current.blob;vaultFetch=null}audio.load();wantsSound=null;const started=play&&!loadPaused?audio.play():null;recent=[t.id,...recent.filter(x=>x!==t.id)].slice(0,100);persist();loadLyrics(t);songChangeOnly=true;try{render()}finally{songChangeOnly=false}started?.then(()=>{failRun=0},()=>{});started?.catch(e=>{if(e?.name==='AbortError')return;if(request===playRequest&&!(audio.onerror&&audio.error)/* a stream that fails is loaded whole first */){pendingPlayTiming=null;dispatchEvent(new Event('afterhours:loadfail'));toast('Unable to play this file. Check browser format support or server access.');if(audio.error&&settings.autoNext&&++failRun<=3){const go=()=>{if(request===playRequest&&audio.error)next()};if(document.hidden)go();else setTimeout(go,1200)}}});save('last',t.id)}
+function toggle(){if(!current){if(loadingTrack){loadPaused=!loadPaused;if(loadPaused)audio.pause();else if(audio.paused)audio.play().catch(()=>{});renderNow();return};playTrack(list().find(playable)||tracks.find(playable));return}if(audio.paused)audio.play().catch(e=>{if(e?.name!=='AbortError')toast('Audio cannot be played')});else audio.pause()}
+// Play history: Previous goes back to the song you actually heard (also in shuffle) and Next after Previous goes
+// forward to the same songs again, like Spotify. navigate() keeps both stacks in step; any other playTrack starts a new branch.
+let histBack=[],histFwd=[],navigating=0
+function navigate(t,dir){const from=anchorId(),st=dir==='prev'?histBack:histFwd;if(dir==='prev'){const auto=autoPicks();queueAtPrev=new Set(queue.filter(id=>!auto.has(id)))}const k=st.lastIndexOf(t.id);if(k>=0)st.splice(k);else if(dir!=='prev')histFwd=[];if(from&&from!==t.id){(dir==='prev'?histFwd:histBack).push(from);histBack.splice(0,histBack.length-200)}navigating++;try{return playTrack(t)}finally{navigating--}}
+// Offline and not saved on this device: skipped by next/previous instead of failing slowly.
+const blocked=t=>!!window.AfterhoursPlayback?.blocked?.(t),can=t=>playable(t)&&!blocked(t),awake=t=>!window.AfterhoursRest?.resting(t.id); // resting: never shuffled to
+function histTrack(st){for(let k=st.length-1;k>=0;k--){const t=trackBy(st[k]);if(can(t)&&t.id!==anchorId())return t}return null}
+let queueAtPrev=new Set()
+function userQueued(){let fp=null;try{fp=window.AfterhoursFlow?.state?.().flowPick}catch{}return queue.some(id=>id!==fp&&!queueAtPrev.has(id))}
+function next(){const uq=userQueued(),f=!uq&&histTrack(histFwd);if(f)return navigate(f,'next');if(uq)histFwd=[];{const qi=queue.findIndex(id=>can(trackBy(id)));if(qi>=0){const t=trackBy(queue[qi]);AfterhoursQueue.take(qi);persist();navigate(t,'next');return}}persist();let a=playSource().filter(can);if(a.length<2)a=tracks.filter(can);if(!a.length)return;let i=a.findIndex(t=>t.id===anchorId());let p=settings.shuffle&&a.length>1?shufflePeek():null;shuffleNext=null;let n=p?a.findIndex(t=>t.id===p.id):(i+1)%a.length;navigate(a[n],'next')}
+// Next/previous follow the list playback started from (connect.js), else the visible list.
+function playSource(){return window.AfterhoursConnect?.source?.()||list()}
+// Shuffle picks the next track ahead of time (and keeps that pick) so perf.js can prefetch it before the switch.
+let shuffleNext=null;function shufflePeek(){let a=playSource().filter(can);if(a.length<2)a=tracks.filter(can);if(a.length<2)return null;let from=anchorId();if(shuffleNext&&shuffleNext.from===from){let t=a.find(t=>t.id===shuffleNext.id);if(t&&awake(t))return t}const played=new Set(recent.slice(0,Math.max(0,a.length-2)));let pool=a.filter(t=>t.id!==from&&!played.has(t.id)&&awake(t));if(!pool.length)pool=a.filter(t=>t.id!==from&&awake(t));if(!pool.length)pool=a.filter(t=>t.id!==from);let t=null;while(shuffleLine.length&&!t){const id=shuffleLine.shift();t=pool.find(x=>x.id===id)}t??=pool[Math.floor(Math.random()*pool.length)];shuffleNext={from,id:t.id};return t}
+// The next few songs in the order they will really play (forward history, queue, then shuffle or list order), for prefetch.
+let shuffleLine=[];
+function shuffleAhead(n){const first=shufflePeek();if(!first)return [];let a=playSource().filter(can);if(a.length<2)a=tracks.filter(can);const used=new Set([first.id,anchorId(),...recent.slice(0,Math.max(0,a.length-n-1))]);shuffleLine=shuffleLine.filter(id=>!used.has(id)&&a.some(t=>t.id===id&&awake(t)));shuffleLine.forEach(id=>used.add(id));const pool=a.filter(t=>!used.has(t.id)&&awake(t));while(shuffleLine.length<n-1&&pool.length)shuffleLine.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0].id);return [first,...shuffleLine.map(trackBy)]}
+function upcoming(n){const out=[],from=anchorId(),add=t=>{if(out.length<n&&t&&t.id!==from&&can(t)&&!out.some(x=>x.id===t.id))out.push(t)};if(!userQueued())histFwd.slice(-n-1).reverse().forEach(id=>add(trackBy(id)));for(const id of queue){if(out.length>=n)break;add(trackBy(id))}if(out.length<n){if(settings.shuffle)shuffleAhead(n).forEach(add);else{let a=playSource().filter(can);if(a.length<2)a=tracks.filter(can);const i=a.findIndex(t=>t.id===from);for(let k=1;k<=a.length&&out.length<n;k++)add(a[(i+k)%a.length])}}return out}
+function previous(){if(current&&audio.currentTime>3){audio.currentTime=0;return}const b=histTrack(histBack);if(b)return navigate(b,'prev');let a=playSource().filter(can);if(a.length<2)a=tracks.filter(can);if(!a.length)return;let i=a.findIndex(t=>t.id===anchorId());navigate(a[(i-1+a.length)%a.length],'prev')}
+function fav(t){if(!t)return;favorites.has(t.id)?favorites.delete(t.id):favorites.add(t.id);persist();render()}
+function renderQueue(){$('queuePanel').innerHTML=queue.length?queue.map((id,i)=>{let t=trackBy(id);return t?'<div class="queue-row">'+art(t)+'<span>'+esc(t.title)+'</span><button data-remove="'+i+'" title="Remove">×</button></div>':''}).join(''):'<div class="empty">Your queue is empty. Add songs using the track options menu.</div>';window.AfterhoursExperience?.queue();window.AfterhoursConnect?.queue()}
+function updateTime(){$('elapsed').textContent=fmt(audio.currentTime);$('total').textContent=fmt(audio.duration);$('seek').value=audio.duration?audio.currentTime/audio.duration*1000:0;window.AfterhoursMobile?.time();window.AfterhoursStudio?.time();let i=lyricLines.findLastIndex(l=>l.time<=audio.currentTime);if(i!==activeLine){activeLine=i;document.querySelectorAll('.line').forEach((b,j)=>b.classList.toggle('current',j===i));if(i>=0)$('lyricPanel').querySelector('[data-line="'+i+'"]')?.scrollIntoView({block:'nearest',behavior:'smooth'})}}
+function switchTab(t){tab=t;$('lyricTab').classList.toggle('active',t==='lyrics');$('queueTab').classList.toggle('active',t==='queue');$('lyricPanel').classList.toggle('hide',t!=='lyrics');$('queuePanel').classList.toggle('hide',t!=='queue')}
+$('availabilityTabs').onclick=e=>{const b=e.target.closest('[data-availability]');if(b){view=b.dataset.availability;$('search').value='';render()}};
+document.querySelector('.sidebar').onclick=e=>{let b=e.target.closest('[data-view]');if(b){view=b.dataset.view;$('search').value='';render()}};
+$('rows').onclick=e=>{if(e.target.closest('[data-search-all]')){searchAll=$('search').value.trim();render();return}let row=e.target.closest('[data-id]');if(!row)return;let t=trackBy(row.dataset.id), action=e.target.closest('button')?.dataset.action;if(action==='cloud-import'){window.open('https://afterhours-https-import.onrender.com/?request='+encodeURIComponent(t.requestedNumber),'_blank','noopener');return;}if(action==='fav')fav(t);else if(action==='more'){chosen=t;$('trackDialogTitle').textContent=t.title;$('trackActions').innerHTML=playlists.map(p=>'<button class="nav" data-add="'+esc(p.id)+'">＋ '+esc(p.name)+'</button>').join('')||'<p>Create a playlist first.</p>';window.AfterhoursExperience?.track(t);$('trackDialog').showModal()}else playTrack(t)};
+$('cards').onclick=e=>{let b=e.target.closest('[data-id]');if(b)playTrack(trackBy(b.dataset.id))};$('search').oninput=searchInput;$('play').onclick=toggle;$('playAll').onclick=()=>playTrack(tracks.find(playable));$('next').onclick=next;$('prev').onclick=previous;$('shuffle').onclick=()=>{settings.shuffle=!settings.shuffle;persist();renderNow()};$('repeat').onclick=()=>{settings.repeat=!settings.repeat;persist();renderNow()};$('miniFav').onclick=()=>fav(current);$('seek').oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=+$('seek').value/1000*audio.duration};$('volume').oninput=()=>{settings.volume=+$('volume').value;audio.volume=settings.volume;persist()};$('mute').onclick=()=>{audio.muted=!audio.muted;$('mute').textContent=audio.muted?'◖×':'◖))'};audio.onplay=audio.onpause=renderNow;audio.ontimeupdate=audio.ondurationchange=updateTime;audio.onended=()=>{if(window.AfterhoursStudio?.onEnded())return;if(settings.repeat){audio.currentTime=0;audio.play()}else if(settings.autoNext)next()};$('lyricPanel').onclick=e=>{let b=e.target.closest('[data-line]');if(b)audio.currentTime=lyricLines[+b.dataset.line].time};$('queuePanel').onclick=e=>{let b=e.target.closest('[data-remove]');if(b){AfterhoursQueue.removeAt(+b.dataset.remove);persist();renderQueue()}};$('lyricTab').onclick=()=>switchTab('lyrics');$('queueTab').onclick=()=>switchTab('queue');$('mobileNow').onclick=()=>$('right').classList.add('mobile-open');$('closeRight').onclick=()=>$('right').classList.remove('mobile-open');
+document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('importBtn').onclick=()=>$('importDialog').showModal();$('settingsBtn').onclick=$('profile').onclick=()=>$('settings').showModal();$('newPlaylist').onclick=()=>$('playlistDialog').showModal();$('createPlaylist').onclick=()=>{let name=$('playlistName').value.trim();if(!name)return;let p={id:crypto.randomUUID(),name,ids:[]};playlists.push(p);view='pl:'+p.id;persist();$('playlistDialog').close();$('playlistName').value='';render()};$('trackActions').onclick=e=>{let b=e.target.closest('[data-add]');if(!b)return;let p=playlists.find(p=>p.id===b.dataset.add);if(!p.ids.includes(chosen.id))p.ids.push(chosen.id);persist();$('trackDialog').close();render();toast('Added to '+p.name)};$('queueAdd').onclick=()=>{AfterhoursQueue.add([chosen.id]);persist();$('trackDialog').close();renderQueue();toast('Added to queue')};$('autoNext').onchange=()=>{settings.autoNext=$('autoNext').checked;persist()};$('clearDemo').onclick=()=>{settings.hideDemo=!settings.hideDemo;if(current?.demo&&settings.hideDemo){audio.pause();audio.removeAttribute('src');audio.load();current=null;lyricLines=[];$('lyricPanel').textContent='Select a track'}persist();rebuild();$('clearDemo').textContent=settings.hideDemo?'Show demo tracks':'Hide demo tracks'};
+function fileBase(n){return n.replace(/\.[^.]+$/,'').toLowerCase()}
+$('localImport').onclick=async()=>{const files=[...$('files').files];if(!files.length)return toast('Choose audio or LRC files first');$('importStatus').textContent='Importing…';try{if(!db)throw Error('Browser storage unavailable');let lrc=new Map();for(let f of files.filter(f=>/\.lrc$/i.test(f.name)))lrc.set(fileBase(f.name),await f.text());let items=local.map(t=>lrc.has(t.base)?{...t,lyrics:lrc.get(t.base)}:t);for(let f of files.filter(f=>!/\.lrc$/i.test(f.name))){const base=fileBase(f.name), ext=f.name.split('.').pop().toUpperCase(), clean=f.name.replace(/\.[^.]+$/,''), parts=clean.split(' - '), id='local-'+f.name+'-'+f.size;let t={id,title:parts.length>1?parts.slice(1).join(' - '):clean,artist:parts.length>1?parts[0]:'Unknown artist',album:'Local library',quality:ext,base,blob:f,lyrics:lrc.get(base)||'',art:items.length%5};let i=items.findIndex(x=>x.id===id);if(i>=0)items[i]=t;else items.push(t)}await dbPut(items);local=items;rebuild();$('importStatus').textContent='Saved '+local.length+' local tracks.';toast('Library updated')}catch(e){$('importStatus').textContent='Import failed: '+e.message}};
+$('serverImport').onclick=async()=>{let url=$('manifest').value.trim();$('importStatus').textContent='Connecting…';try{let base=new URL(url);if(base.protocol!=='https:'&& !['localhost','127.0.0.1'].includes(base.hostname))throw Error('Use a secure HTTPS URL');let r=await fetch(base);if(!r.ok)throw Error('Server returned '+r.status);let data=await r.json(), a=Array.isArray(data)?data:data.tracks;if(!Array.isArray(a))throw Error('Expected a tracks array');const safe=(s)=>{if(typeof s!=='string'||!s)throw Error('Missing audio URL');let u=new URL(s,base);if(u.protocol!=='https:'&&!['localhost','127.0.0.1'].includes(u.hostname))throw Error('Insecure media URL');return u.href};remote=a.map((t,i)=>({id:'server-'+String(t.id??i),title:String(t.title??'Untitled'),artist:String(t.artist??'Unknown artist'),album:String(t.album??'Private server'),quality:String(t.quality??'SOURCE').slice(0,20),src:safe(t.src),lyrics:typeof t.lyrics==='string'?t.lyrics:'',lrc:t.lrc?safe(t.lrc):null,duration:Number(t.duration)||undefined,art:i%5}));save('remote',remote);save('manifest',base.href);rebuild();$('importStatus').textContent='Connected '+remote.length+' tracks.';toast('Private library connected')}catch(e){$('importStatus').textContent='Could not connect: '+e.message+'. Check HTTPS, access and CORS.'}};
+(async()=>{audio.volume=settings.volume;$('volume').value=settings.volume;$('autoNext').checked=settings.autoNext;$('clearDemo').textContent=settings.hideDemo?'Show demo tracks':'Hide demo tracks';$('manifest').value=get('manifest','');try{db=await openDB();local=await dbGet()}catch{toast('Local storage unavailable; server and demo playback still work.')}rebuild();const lastId=get('last',''),last=trackBy(lastId);if(playable(last))playTrack(last,false);else if(!/^(vault|request)-/.test(String(lastId))&&tracks.find(playable))playTrack(tracks.find(playable),false);})();
 
-  if (objectURL) {
-    URL.revokeObjectURL(objectURL);
-    objectURL = null;
-  }
-  audio.src = t.blob ? (objectURL = URL.createObjectURL(t.blob)) : t.src;
-  audio.load();
-  save("last", t.id);
-  loadLyrics(t);
-  if (!play) {
-    resetUpcoming();
-    render();
-  } else {
-    start();
-    renderNow();
-    renderQueue();
-  }
-}
-function select(t) {
-  if (!t) return;
-  order = sorted().map((x) => x.id);
-  if (!order.includes(t.id)) order = tracks.map((x) => x.id);
-  if (current === t) toggle();
-  else playTrack(t);
-  resetUpcoming();
-  renderQueue();
-}
-function toggle() {
-  if (!current) {
-    if (tracks.length) select(sorted()[0] || tracks[0]);
-    else $("importDialog").showModal();
-  } else if (audio.paused) start();
-  else audio.pause();
-}
-function next() {
-  queue = queue.filter(trackBy);
-  if (!queue.length && !upcoming.length) resetUpcoming();
-  let id = queue.shift() ?? upcoming.shift();
-  persist();
-  playTrack(trackBy(id));
-}
-function previous() {
-  if (audio.currentTime > 3) {
-    audio.currentTime = 0;
-    return;
-  }
-  const t =
-    past.splice(0, 1).map(trackBy)[0] ||
-    trackBy(
-      order[(order.indexOf(current?.id) + order.length - 1) % order.length],
-    );
-  if (t) {
-    const history = past;
-    playTrack(t);
-    past = history;
-    resetUpcoming();
-    renderQueue();
-  }
-}
-function renderQueue() {
-  const row = (id, i, manual) => {
-    let t = trackBy(id);
-    return t
-      ? '<div class="queue"><button data-jump="' +
-          i +
-          '" data-manual="' +
-          manual +
-          '">' +
-          art(t) +
-          label(t) +
-          "</button>" +
-          (manual
-            ? (i
-                ? '<button title="Move up" data-move="' +
-                  i +
-                  '">' +
-                  icon("arrow-up") +
-                  "</button>"
-                : "") +
-              '<button title="Remove" data-remove="' +
-              i +
-              '">' +
-              icon("x") +
-              "</button>"
-            : "") +
-          "</div>"
-      : "";
+(async()=>{
+ try{
+  const vaultUrl=window.AFTERHOURS_VAULT_URL||'vault-index.json';
+  // A failed check at launch (offline, flaky network) used to leave the library dead until the app was relaunched: try again when back online.
+  let warned=false;const response=await(async()=>{for(;;){try{return await fetch(vaultUrl,{method:'HEAD',cache:'no-store'})}catch{if(!warned){warned=true;toast('Offline: your private library will connect when you are back online.')}await new Promise(r=>{const go=()=>{removeEventListener('online',go);document.removeEventListener('visibilitychange',vis);clearTimeout(tm);r()},vis=()=>{if(!document.hidden)go()},tm=setTimeout(go,20000);addEventListener('online',go);document.addEventListener('visibilitychange',vis)})}}})();
+  if(!response.ok)return;
+  AfterhoursVault.prepareStreaming().catch(()=>{});const dialog=$('vaultDialog'),form=$('vaultForm'),tokenInput=$('vaultGitHubToken'),status=$('vaultStatus'),submit=$('vaultSubmit');
+  $('vaultReveal').onclick=()=>{const hidden=tokenInput.classList.toggle('masked');$('vaultReveal').textContent=hidden?'Show':'Hide';$('vaultReveal').setAttribute('aria-pressed',String(!hidden));};
+  $('vaultPaste').onclick=async()=>{
+   try{
+    if(!navigator.clipboard||!navigator.clipboard.readText)throw Error('Clipboard unavailable');
+    const token=(await navigator.clipboard.readText()).trim();
+    if(!/^github_pat_[A-Za-z0-9_]+$|^ghp_[A-Za-z0-9]+$/.test(token)){status.textContent='Clipboard does not appear to contain a GitHub token. Copy the token from GitHub first, then tap Paste.';return;}
+    tokenInput.value=token;status.textContent='Token pasted successfully. Tap Unlock.';
+   }catch(e){tokenInput.focus();tokenInput.select();status.textContent='Clipboard permission was unavailable. Touch and hold the token field, then choose Paste.';}
   };
-  $("queuePanel").innerHTML =
-    queue.map((id, i) => row(id, i, true)).join("") +
-    "<h3>" +
-    (settings.repeat
-      ? "Repeat one enabled"
-      : settings.shuffle
-        ? "Shuffle"
-        : "From your selection") +
-    "</h3>" +
-    upcoming.map((id, i) => row(id, i, false)).join("");
-}
-function navigate(v) {
-  view = v;
-  $("search").value = "";
-  $("sort").value = "";
-  $("sidebar").classList.remove("open");
-  $("main").scrollTop = 0;
-  render();
-}
-$("sidebar").onclick = (e) => {
-  let b = e.target.closest("[data-view]");
-  if (b) navigate(b.dataset.view);
-  if (e.target.closest("#first")) $("newPlaylist").click();
-};
-$("menu").onclick = () => $("sidebar").classList.add("open");
-$("closeNav").onclick = () => $("sidebar").classList.remove("open");
-$("seeAll").onclick = () => navigate("all");
-$("sort").onchange = render;
-$("search").oninput = () => {
-  $("main").scrollTop = 0;
-  cancelAnimationFrame(searchFrame);
-  searchFrame = requestAnimationFrame(() => render(true));
-};
-$("cards").onclick = (e) =>
-  select(trackBy(e.target.closest("[data-id]")?.dataset.id));
-$("playAll").onclick = () => select(picks()[spot]);
-$("like").onclick = () => fav(picks()[spot]);
-$("forward").onclick = () => {
-  spot = (spot + 1) % picks().length;
-  spotlight();
-};
-$("back").onclick = () => {
-  spot = (spot + picks().length - 1) % picks().length;
-  spotlight();
-};
-$("dots").onclick = (e) => {
-  if (e.target.dataset.spot) {
-    spot = +e.target.dataset.spot;
-    spotlight();
+  tokenInput.addEventListener('paste',e=>{const token=e.clipboardData?.getData('text')?.trim();if(token){e.preventDefault();tokenInput.value=token;status.textContent='Token pasted. Tap Unlock.';}});
+  tokenInput.addEventListener('input',()=>{if(tokenInput.value.trim())status.textContent='Token entered. Tap Unlock.';});
+  dialog.addEventListener('cancel',e=>e.preventDefault());
+  let saved=null,refreshTimer=null,refreshing=false;
+  const updateAccessNotice=(token)=>{$('vaultAccessNotice').classList.toggle('hide',!token||AfterhoursVault.getCatalogueRepo()!=='afterhours-media')};
+  async function refreshAccess(token,manual=false){if(refreshing||!token)return;refreshing=true;try{const wasLimited=AfterhoursVault.getCatalogueRepo()==='afterhours-media';const stale=AfterhoursVault.isStale(),items=await AfterhoursVault.refresh();if(items){vaultTracks=mapped(items);if(stale&&AfterhoursVault.getPlaylists().length)importMetadata({playlists:AfterhoursVault.getPlaylists()},true);rebuild();window.AfterhoursStats?.configure(AfterhoursVault.getStatsSync());updateAccessNotice(token);if(wasLimited&&AfterhoursVault.getCatalogueRepo()==='afterhours-stream'){setDeviceStatus('Full private library connected.');toast('Full library connected • '+items.length+' tracks');}else if(manual)toast(wasLimited?'Still limited to the original vault. Update token access.':'Library updated • '+items.length+' tracks')}else if(manual)toast('Library is up to date')}catch(e){if([401,403,404].includes(e?.status)&&AfterhoursVault.isStale()){setDeviceStatus('Saved access was refused. Reconnect your private library.');toast('Your saved library access was refused. Reconnect it in Settings.')}if(manual)toast('Could not refresh the library. Try again.')}finally{refreshing=false}}
+  const setDeviceStatus=(message)=>{$('deviceStatus').textContent=message};
+  const openDialog=()=>{if(!dialog.open)dialog.showModal()};
+  const mapped=items=>items.map((t,i)=>({id:'vault-'+t.id,title:t.title,artist:t.artist,album:t.album,quality:t.quality,duration:t.duration,art:i%5,vault:t}));
+  async function unlockWith(password,token,remember,automatic=false){
+   submit.disabled=true;$('vaultRetry').disabled=true;status.textContent=automatic?'Restoring trusted-device access…':'Unlocking…';
+   try{
+    const encrypted=await AfterhoursVault.unlock(vaultUrl,password,token||null,{cached:automatic});
+    vaultTracks=mapped(encrypted);
+    if(remember&&!automatic){try{await AfterhoursDevice.save(password,token);saved={password,token};setDeviceStatus('Encrypted access remembered on this browser.')}catch{setDeviceStatus('This browser could not remember credentials.');toast('Unlocked; this browser cannot save encrypted credentials.');}}
+    else if(!remember){try{await AfterhoursDevice.forget();saved=null}catch{}setDeviceStatus('Access is not remembered.');}
+    if(automatic&&remember)setDeviceStatus('Encrypted access remembered on this browser.');
+    tokenInput.value='';$('vaultPassword').value='';if(dialog.open)dialog.close();
+    if(token&&AfterhoursVault.getPlaylists().length)importMetadata({playlists:AfterhoursVault.getPlaylists()},true);rebuild();window.AfterhoursStats?.configure(AfterhoursVault.getStatsSync());
+    if(refreshTimer)clearInterval(refreshTimer);
+    updateAccessNotice(token);$('refreshVaultAccess').onclick=()=>refreshAccess(token,true);window.AfterhoursRefreshLibrary=()=>refreshAccess(token);if(token)refreshTimer=setInterval(()=>{if(!document.hidden)refreshAccess(token)},60000);if(token&&AfterhoursVault.isStale())setTimeout(()=>refreshAccess(token),50);
+    if(token&&AfterhoursVault.getCatalogueRepo()==='afterhours-media'){setDeviceStatus('High-resolution vault connected. Add afterhours-stream to the read-only GitHub token to see all new songs.');toast('High-resolution vault connected; extend token access for new songs.')}else if(!automatic)toast('Encrypted library unlocked');
+    return true;
+   }catch(e){openDialog();status.textContent=automatic?'Saved access could not be restored. Try again or enter a new token.':'Could not unlock. Check the passphrase and the read-only token for afterhours-media.';return false}
+   finally{submit.disabled=false;$('vaultRetry').disabled=false}
   }
-};
-$("play").onclick = toggle;
-$("next").onclick = next;
-$("prev").onclick = previous;
-$("shuffle").onclick = () => {
-  settings.shuffle = !settings.shuffle;
-  resetUpcoming();
-  persist();
-  renderNow();
-  renderQueue();
-};
-$("repeat").onclick = () => {
-  settings.repeat = !settings.repeat;
-  persist();
-  renderNow();
-  renderQueue();
-};
-$("miniFav").onclick = () => fav(current);
-$("seek").oninput = () => {
-  if (Number.isFinite(audio.duration))
-    audio.currentTime = (+$("seek").value / 1000) * audio.duration;
-};
-$("volume").oninput = () => {
-  settings.volume = +$("volume").value;
-  audio.muted = false;
-  plus.applyVolume();
-  persist();
-};
-$("mute").onclick = () => {
-  audio.muted = !audio.muted;
-};
-audio.onvolumechange = renderNow;
-audio.onplaying = () => {
-  if (!current) return;
-  recent = [current.id, ...recent.filter((x) => x !== current.id)].slice(
-    0,
-    100,
-  );
-  persist();
-  if (view === "recent") render();
-};
-audio.onplay = audio.onpause = renderNow;
-audio.ontimeupdate = audio.ondurationchange = () => {
-  updateTime();
-  $("seek").style.setProperty("--progress", $("seek").value / 10 + "%");
-};
-audio.onended = () => {
-  if (room.ended()) return;
-  if (settings.repeat) {
-    audio.currentTime = 0;
-    start();
-  } else if (settings.autoNext) next();
-};
-$("lyricPanel").onclick = (e) => {
-  let b = e.target.closest("[data-line]");
-  if (b) audio.currentTime = lyricLines[+b.dataset.line].time;
-};
-$("queuePanel").onclick = (e) => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  const { jump, manual, move, remove } = b.dataset;
-  if (remove != null) queue.splice(+remove, 1);
-  if (move != null) queue.splice(move - 1, 0, ...queue.splice(+move, 1));
-  if (jump != null) {
-    const id =
-      manual === "true"
-        ? queue.splice(+jump, 1)[0]
-        : upcoming.splice(0, +jump + 1).pop();
-    playTrack(trackBy(id));
-  }
-  persist();
-  renderQueue();
-};
-function panel(t) {
-  room.close();
-  $("right").hidden = false;
-  switchTab(t);
-}
-$("lyricTab").onclick = $("lyrics").onclick = () => panel("lyrics");
-$("queueTab").onclick =
-  $("up").onclick =
-  $("detail").onclick =
-    () => panel("queue");
-$("closeRight").onclick = () => ($("right").hidden = true);
-document.addEventListener("keydown", (e) => {
-  if (
-    document.querySelector("dialog[open]") ||
-    e.ctrlKey ||
-    e.altKey ||
-    e.metaKey
-  )
-    return;
-  if (e.key === "Escape") {
-    room.close();
-    $("right").hidden = true;
-    $("closeNav").click();
-  }
-  if (e.target.matches("input,select")) return;
-  if (e.key.toLowerCase() === "r" && !e.repeat) {
-    $("room").hidden ? room.open() : room.close();
-  }
-  if (e.key === "/") {
-    room.close();
-    e.preventDefault();
-    $("search").focus();
-  }
-  if (e.code === "Space" && !e.target.closest("button")) {
-    e.preventDefault();
-    toggle();
-  }
-});
-function fav(t) {
-  if (!t) return;
-  favorites.has(t.id) ? favorites.delete(t.id) : favorites.add(t.id);
-  persist();
-  render();
-}
-$("rows").onclick = (e) => {
-  let row = e.target.closest("[data-id]");
-  if (!row) return;
-  let t = trackBy(row.dataset.id),
-    action = e.target.closest("button")?.dataset.action;
-  if (action === "fav") fav(t);
-  else if (action === "more") {
-    chosen = t;
-    $("trackDialogTitle").textContent = t.title;
-    $("trackActions").innerHTML =
-      playlists
-        .map(
-          (p) =>
-            '<button class="nav" data-add="' +
-            esc(p.id) +
-            '">＋ ' +
-            esc(p.name) +
-            "</button>",
-        )
-        .join("") || "<p>Create a playlist first.</p>";
-    $("trackDialog").showModal();
-  } else select(t);
-};
-document
-  .querySelectorAll("dialog .close")
-  .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
-$("importBtn").onclick = () => $("importDialog").showModal();
-$("settingsBtn").onclick = $("profile").onclick = () =>
-  $("settings").showModal();
-$("newPlaylist").onclick = () => $("playlistDialog").showModal();
-$("createPlaylist").onclick = () => {
-  let name = $("playlistName").value.trim();
-  if (!name) return;
-  let p = { id: crypto.randomUUID(), name, ids: [] };
-  playlists.push(p);
-  view = "pl:" + p.id;
-  persist();
-  $("playlistDialog").close();
-  $("playlistName").value = "";
-  navigate(view);
-};
-$("trackActions").onclick = (e) => {
-  let b = e.target.closest("[data-add]");
-  if (!b) return;
-  let p = playlists.find((p) => p.id === b.dataset.add);
-  if (!p.ids.includes(chosen.id)) p.ids.push(chosen.id);
-  persist();
-  $("trackDialog").close();
-  render();
-  toast("Added to " + p.name);
-};
-$("queueAdd").onclick = () => {
-  queue.push(chosen.id);
-  persist();
-  $("trackDialog").close();
-  renderQueue();
-  toast("Added to queue");
-};
-$("autoNext").onchange = () => {
-  settings.autoNext = $("autoNext").checked;
-  persist();
-};
-$("clearDemo").onclick = () => {
-  settings.hideDemo = !settings.hideDemo;
-  if (current?.demo && settings.hideDemo) {
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
-    current = null;
-    plus.change(null);
-    lyricLines = [];
-    $("lyricPanel").textContent = "Select a track";
-  }
-  persist();
-  rebuild();
-  $("clearDemo").textContent = settings.hideDemo
-    ? "Show demo tracks"
-    : "Hide demo tracks";
-};
-function fileBase(n) {
-  return n.replace(/\.[^.]+$/, "").toLowerCase();
-}
-$("localImport").onclick = async () => {
-  const files = [...$("files").files];
-  if (!files.length) return toast("Choose audio or LRC files first");
-  $("importStatus").textContent = "Importing…";
-  try {
-    if (!db) throw Error("Browser storage unavailable");
-    let lrc = new Map();
-    for (let f of files.filter((f) => /\.lrc$/i.test(f.name)))
-      lrc.set(fileBase(f.name), await f.text());
-    let items = local.map((t) =>
-      lrc.has(t.base) ? { ...t, lyrics: lrc.get(t.base) } : t,
-    );
-    for (let f of files.filter((f) => !/\.lrc$/i.test(f.name))) {
-      const base = fileBase(f.name),
-        ext = f.name.split(".").pop().toUpperCase(),
-        clean = f.name.replace(/\.[^.]+$/, ""),
-        parts = clean.split(" - "),
-        id = "local-" + f.name + "-" + f.size;
-      let t = {
-        id,
-        title: parts.length > 1 ? parts.slice(1).join(" - ") : clean,
-        artist: parts.length > 1 ? parts[0] : "Unknown artist",
-        album: "Local library",
-        quality: ext,
-        base,
-        blob: f,
-        lyrics: lrc.get(base) || "",
-        art: items.length % 5,
-      };
-      let i = items.findIndex((x) => x.id === id);
-      if (i >= 0) items[i] = t;
-      else items.push(t);
-    }
-    await dbPut(db, items);
-    local = items;
-    rebuild();
-    $("importStatus").textContent = "Saved " + local.length + " local tracks.";
-    toast("Library updated");
-  } catch (e) {
-    $("importStatus").textContent = "Import failed: " + e.message;
-  }
-};
-$("serverImport").onclick = async () => {
-  let url = $("manifest").value.trim();
-  $("importStatus").textContent = "Connecting…";
-  try {
-    let base = new URL(url);
-    if (
-      base.protocol !== "https:" &&
-      !["localhost", "127.0.0.1"].includes(base.hostname)
-    )
-      throw Error("Use a secure HTTPS URL");
-    let r = await fetch(base);
-    if (!r.ok) throw Error("Server returned " + r.status);
-    let data = await r.json(),
-      a = Array.isArray(data) ? data : data.tracks;
-    if (!Array.isArray(a)) throw Error("Expected a tracks array");
-    const safe = (s) => {
-      if (typeof s !== "string" || !s) throw Error("Missing audio URL");
-      let u = new URL(s, base);
-      if (
-        u.protocol !== "https:" &&
-        !(
-          u.protocol === "http:" &&
-          ["localhost", "127.0.0.1"].includes(u.hostname)
-        )
-      )
-        throw Error("Insecure media URL");
-      return u.href;
-    };
-    remote = a.map((t, i) => ({
-      id: "server-" + String(t.id ?? i),
-      title: String(t.title ?? "Untitled"),
-      artist: String(t.artist ?? "Unknown artist"),
-      album: String(t.album ?? "Private server"),
-      quality: String(t.quality ?? "SOURCE").slice(0, 20),
-      src: safe(t.src),
-      cover: t.cover ? safe(t.cover) : undefined,
-      lyrics: typeof t.lyrics === "string" ? t.lyrics : "",
-      lrc: t.lrc ? safe(t.lrc) : null,
-      duration: Number(t.duration) || undefined,
-      art: i % 5,
-    }));
-    save("remote", remote);
-    save("manifest", base.href);
-    rebuild();
-    $("importStatus").textContent = "Connected " + remote.length + " tracks.";
-    toast("Private library connected");
-  } catch (e) {
-    $("importStatus").textContent =
-      "Could not connect: " + e.message + ". Check HTTPS, access and CORS.";
-  }
-};
-(async () => {
-  audio.volume = settings.volume;
-  $("volume").value = settings.volume;
-  $("autoNext").checked = settings.autoNext;
-  $("clearDemo").textContent = settings.hideDemo
-    ? "Show demo tracks"
-    : "Hide demo tracks";
-  $("manifest").value = get("manifest", "");
-  try {
-    db = await openDB();
-    local = await dbGet(db);
-  } catch {
-    toast("Local storage unavailable; server and demo playback still work.");
-  }
-  rebuild();
+  $('fixVaultAccess').onclick=()=>{$('reconnectVault').click()};
+  $('reconnectVault').onclick=()=>{$('settings').close();tokenInput.value='';$('vaultPassword').value='';status.textContent='Enter the passphrase and a read-only token to update your library access.';openDialog()};
+  $('forgetDevice').onclick=async()=>{
+   try{await AfterhoursDevice.forget();await AfterhoursVault.forgetIndex()}catch{toast('Could not clear saved access. Clear this website’s data in browser settings.');return}
+   AfterhoursVault.lock();location.reload();
+  };
+  form.onsubmit=async e=>{e.preventDefault();const password=$('vaultPassword').value;let token=tokenInput.value.trim();if(!token&&window.AfterhoursSealed&&await AfterhoursSealed.available()){try{token=await AfterhoursSealed.open(password)}catch(err){status.textContent=/passphrase/i.test(err.message)?'Wrong passphrase. Try again.':'Could not open the saved library access.';return}}await unlockWith(password,token,$('vaultRemember').checked);};
+  $('vaultRetry').onclick=async()=>{if(saved)await unlockWith(saved.password,saved.token,true,true)};
+  try{saved=await AfterhoursDevice.load()}catch{setDeviceStatus('Saved access is not available in this browser.')}
+  if(saved){$('vaultRetry').hidden=false;await unlockWith(saved.password,saved.token,true,true)}
+  else{setDeviceStatus('Access is not remembered yet.');openDialog()}
+ }catch{}
 })();
-if ("mediaSession" in navigator) {
-  for (const [name, action] of Object.entries({
-    play: start,
-    pause: () => audio.pause(),
-    nexttrack: () => window.AfterhoursDevices?.remote("nexttrack") || next(),
-    previoustrack: () => window.AfterhoursDevices?.remote("previoustrack") || previous(),
-    seekto: ({ seekTime }) => {
-      if (Number.isFinite(seekTime)) audio.currentTime = seekTime;
-    },
-  })) {
-    try {
-      navigator.mediaSession.setActionHandler(name, d => window.AfterhoursPodcasts?.remote(name, d) || action(d));
-    } catch {
-      /* Action unsupported by this browser */
-    }
-  }
-}
 
-let mix = [];
-function remix() {
-  mix = makeMix(tracks, favorites, recent);
-  $("mixInfo").textContent =
-    mix.length +
-    " tracks · Favorites and songs outside your recent history first. " +
-    (queue.length ? "Your queued tracks still take priority." : "");
-  $("mixList").innerHTML = mix
-    .map((t) => '<div class="mixItem">' + art(t) + label(t) + "</div>")
-    .join("");
-  $("mixList").scrollTop = 0;
-}
-$("makeMix").onclick = () => {
-  $("sidebar").classList.remove("open");
-  if (!tracks.length) return $("importDialog").showModal();
-  remix();
-  $("mixDialog").showModal();
-};
-$("remix").onclick = remix;
-$("saveMix").onclick = () => {
-  const p = {
-    id: crypto.randomUUID(),
-    name:
-      "Night mix · " +
-      new Date().toLocaleDateString() +
-      " #" +
-      (playlists.length + 1),
-    ids: mix.map((t) => t.id),
-  };
-  playlists.push(p);
-  persist();
-  $("mixDialog").close();
-  navigate("pl:" + p.id);
-};
-$("playMix").onclick = () => {
-  $("mixDialog").close();
-  order = mix.map((t) => t.id);
-  if (current !== mix[0]) playTrack(mix[0]);
-  else if (audio.paused) start();
-  resetUpcoming();
-  renderQueue();
-  panel("queue");
-};
-
-if ("serviceWorker" in navigator)
-  navigator.serviceWorker
-    .register("./offline.js")
-    .catch(() => toast("Offline mode unavailable"));
-
-  window.mountQuickPlay?.({
-    audio, toast, current:()=>current, lookup:trackBy,
-    recent:()=>recent.map(trackBy).filter(Boolean),
-    likes:()=>tracks.filter(t=>favorites.has(t.id)),
-    tracks:()=>tracks, valid:t=>!!t && !!(t.blob||t.src),
-    start(t){ playTrack(t); resetUpcoming(); renderQueue(); },
-    ids:()=>queue,
-    commit(ids){
-      queue=ids.slice();
-      persist();
-      renderQueue();
-    },
-    save(name,items){
-      playlists.push({id:crypto.randomUUID(), name, ids:items.map(t=>t.id)});
-      persist();
-      render();
-    }
-  });
+window.addEventListener('load', () => { if (local.length && AfterhoursVault.getRequests().length) rebuild(); },{once:true});
