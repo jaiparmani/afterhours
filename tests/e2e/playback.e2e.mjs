@@ -1,5 +1,6 @@
 // End-to-end playback checks in real Chromium with synthetic audio. Usage: node tests/e2e/playback.e2e.mjs [name filter]
 import assert from 'node:assert';
+import {longestClockGap} from './clock-gap.mjs';
 import fs from 'node:fs';
 import {buildVault,startRig,launch,open,sleep,PASS,TOKEN} from './rig.mjs';
 const vault=buildVault({long:22,short:6}),big=buildVault({long:3,short:0,longSeconds:20,filler:12000}),linked=buildVault({long:6,short:0,longSeconds:20,statsSync:{secret:'ab'.repeat(32),endpoint:'https://sync.workers.dev'}}),L=i=>'Long '+String(i).padStart(2,'0');
@@ -87,9 +88,21 @@ const tests={
  async 'gapless: next song is sounding before the last one stops, and is counted once'(p){
   // The desktop gapless path requires the current and next recordings in memory. Stage them before starting so this tests the transition, not download throughput on a shared CI runner.
   await cachedAll(p,'Short 00','Short 01','Short 02');await p.evaluate(async()=>{view='all';render();queue=['Short 01','Short 02'].map(t=>T.byTitle(t).id);for(const n of ['Short 00','Short 01'])await AfterhoursVault.holdBlob(T.byTitle(n).vault);});await play(p,'Short 00');
-  const r=await p.evaluate(async()=>{let silent=0,worst=0,both=0,last=performance.now(),s=[-1,-1];const els=[audio,...AfterhoursPlayback.players()],sw=[];let id=current.id;const iv=setInterval(()=>{const n=performance.now(),k=els.map(a=>a.paused?-1:a.currentTime);if(k.some((x,i)=>x>=0&&x!==s[i])){worst=Math.max(worst,n-last);last=n}if(current&&current.id!==id){id=current.id;sw.push(current.title)}s=k},4);await T.until(()=>current?.title==='Short 02'&&audio.currentTime>1,30000);clearInterval(iv);return {worst,sw,log:AfterhoursPlayback.log().filter(x=>x.event==='gapless').length,trail:AfterhoursPlayback.log().map(x=>x.at.slice(17,23)+' '+x.event+' '+JSON.stringify({...x,at:undefined,cid:undefined,event:undefined})).join('\n'),vol:audio.volume}});
-  assert.deepEqual(r.sw,['Short 01','Short 02']);// On an overloaded computer a change may fall back to the ordinary switch from memory; the silence limit covers both.
-  assert(r.log>=1,'gapless was used:\n'+r.trail);assert(r.worst<120,'longest silence '+r.worst);assert.equal(r.vol,.5);},
+  const r=await p.evaluate(async()=>{
+   const els=[audio,...AfterhoursPlayback.players()],nativeVolume=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'volume').get,sw=[],samples=[];
+   let id=current.id;const sample=()=>{samples.push({at:performance.now(),track:current?.title,players:els.map(a=>{
+    const src=a.getAttribute('src')?a.src:'',loaded=src&&a.currentSrc===src;
+    return {src,time:loaded?a.currentTime:0,audible:!!loaded&&!a.paused&&!a.muted&&nativeVolume.call(a)>0};
+   })});if(current&&current.id!==id){id=current.id;sw.push(current.title)}};
+   // Sample synchronously before a source switch, as well as on media events, so a delayed timer cannot lose a recording's final clock position.
+   const events=['playing','waiting','pause','ended','emptied','seeked'];for(const a of els)for(const name of events)a.addEventListener(name,sample);
+   addEventListener('afterhours:loadstart',sample);sample();const iv=setInterval(sample,4);
+   try{await T.until(()=>current?.title==='Short 02'&&audio.currentTime>1,30000);sample()}
+   finally{clearInterval(iv);removeEventListener('afterhours:loadstart',sample);for(const a of els)for(const name of events)a.removeEventListener(name,sample)}
+   const log=AfterhoursPlayback.log();return {samples,sw,gapless:log.filter(x=>x.event==='gapless').length,plays:log.filter(x=>x.event==='play').map(x=>x.id),expected:['Short 00','Short 01','Short 02'].map(n=>T.byTitle(n).id),trail:log.map(x=>x.at.slice(17,23)+' '+x.event+' '+JSON.stringify({...x,at:undefined,cid:undefined,event:undefined})).join('\n'),vol:audio.volume};
+  });
+  const gap=longestClockGap(r.samples);assert.deepEqual(r.sw,['Short 01','Short 02']);assert.deepEqual(r.plays,r.expected,'one start per recording');
+  assert(r.gapless>=1,'gapless was used:\n'+r.trail);assert(gap.ms<120,'longest media-clock gap '+JSON.stringify(gap)+'\n'+r.trail);assert.equal(r.vol,.5);},
  async 'crossfade blends two songs and restores the volume'(p){
   await p.evaluate(()=>{AfterhoursPlayback.setCrossfade(2);view='all';render();queue=[T.byTitle('Short 01').id]});await play(p,'Short 00');
   const r=await p.evaluate(async()=>{const g=AfterhoursPlayback.players()[0],real=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'volume').get;let both=0,min=1;await T.until(()=>{if(current?.title==='Short 01'&&!g.paused&&!audio.paused){both++;min=Math.min(min,real.call(audio))}return current?.title==='Short 01'&&audio.currentTime>2.25},25000);return {both,min,end:real.call(audio),paused:g.paused}});
