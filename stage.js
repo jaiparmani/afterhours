@@ -13,13 +13,14 @@ const worlds = [
 ];
 export function stage(api, root, feat, map) {
   const { audio, current, tracks, play, lines } = api;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let scene = get("scene", 0),
     raf,
     last = 0,
     angle = 0,
     points = [],
     drag,
-    freeze = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    freeze = motion.matches;
   root.innerHTML =
     '<div class="spread"><h2>' +
     (map ? "Music map" : "Worlds") +
@@ -35,11 +36,77 @@ export function stage(api, root, feat, map) {
     ctx = canvas.getContext("2d"),
     space = canvas.parentElement;
   $("scene").hidden = map;
-  $("scene").value = scene;
-  $("scene").onchange = (e) => {
-    scene = +e.target.value;
-    save("scene", scene);
+  const reduce = () => {
+    if (!motion.matches) return;
+    freeze = true;
+    $("motion").textContent = "Animate";
   };
+  if (!map) motion.addEventListener?.("change", reduce);
+  const picker = $("scene");
+  let manual = scene;
+  let follow = !map && get("worlds-follow", get("scene", null) === null);
+  if (!map) {
+    picker.insertBefore(new Option("Auto · Follow song", "auto"), picker.firstChild);
+    picker.setAttribute("aria-label", "Scene · Auto follows the song");
+    picker.parentElement.querySelector("h2").style.width = "100%";
+  }
+  picker.value = follow ? "auto" : manual;
+  function select(value) {
+    follow = value === "auto";
+    if (!follow) manual = scene = Number(value);
+    picker.value = follow ? "auto" : manual;
+    try {
+      save("worlds-follow", follow);
+      if (!follow) save("scene", manual);
+    } catch { /* Keep the selection for this visit. */ }
+  }
+  picker.onchange = () => select(picker.value);
+  // Energy and brightness describe the whole song. Do not switch on individual drum hits.
+  function chooseWorld(level, bright, bpm, minor) {
+    if (level < .18) return 7;
+    if (level < .36) return bright > .42 ? 5 : 2;
+    if (level < .56) return minor ? 4 : bright > .48 ? 9 : 0;
+    if (level < .76) return bpm >= 118 ? 1 : 3;
+    return bpm >= 136 ? 8 : 6;
+  }
+  function tune(song) {
+    const sample = feat(song);
+    const f = sample && !sample.estimated ? sample : null;
+    const measured = Number.isFinite(f?.energy);
+    const level = measured ? Math.min(1, Math.max(0, f.energy)) : 0;
+    const bpm = Number.isFinite(f?.bpm) && f.bpm > 0 ? f.bpm : 0;
+    const bright = Number.isFinite(f?.brightness) ? f.brightness : .4;
+    const minor = f?.keyConfident !== false && (f?.mode === "minor" || String(f?.key).endsWith("m"));
+    const tuned = follow && measured;
+    scene = tuned ? chooseWorld(level, bright, bpm, minor) : manual;
+    const keyed = f?.root >= 0 && f.root < 12 && Number.isInteger(f.root) && f.keyConfident !== false;
+    const hue = keyed ? f.root * 30 : tuned ? 220 + bright * 120 : 18;
+    const speed = tuned ? (.45 + level * .7) * (bpm ? Math.min(1.55, Math.max(.65, bpm / 110)) : 1) : 1;
+    const at = audio.currentTime;
+    const playing = !!song && !freeze && !audio.paused && !audio.ended;
+    // Sonic also synthesizes frames for unmeasured songs. Only use its hardware tap.
+    const sonic = window.AfterhoursSonic;
+    const live = playing && sonic?.live?.() ? sonic.frame() : null;
+    const pulse = f?.pulse;
+    const span = Math.min(audio.duration, 120);
+    const envelope = playing && pulse?.length && at < span
+      ? pulse[Math.floor(at / span * pulse.length)] / 100 : null;
+    // A tempo pulse only estimates beat spacing, not the recording's beat phase.
+    const beat = tuned && playing && bpm ? Math.pow(.5 + .5 * Math.cos(at * bpm * Math.PI / 30), 4) : 0;
+    const base = live?.energy ?? envelope ?? (tuned && playing ? level * .4 : 0);
+    const energy = Math.min(1, base + (tuned ? .28 * (live?.beatPulse ?? beat) : 0));
+    const detail = [worlds[scene]];
+    if (tuned) {
+      detail.push(Math.round(level * 100) + "% energy");
+      if (bpm) detail.push("≈" + Math.round(bpm) + " BPM");
+      if (keyed && f.key) detail.push(f.key);
+    } else if (follow) detail.push("No song analysis");
+    detail.push(freeze ? "Frozen" : live ? "Live audio" : envelope != null ? "Audio envelope" :
+      tuned && playing && bpm ? "Tempo pulse" : "Ambient");
+    const text = detail.join(" · ");
+    if ($("legend").textContent !== text) $("legend").textContent = text;
+    return { speed, hue, energy, tuned };
+  }
   $("motion").onclick = () => {
     freeze = !freeze;
     $("motion").textContent = freeze ? "Animate" : "Freeze";
@@ -70,7 +137,8 @@ export function stage(api, root, feat, map) {
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (now - last < (freeze ? 300 : 33)) return;
-    if (!freeze) time += Math.min(0.08, (now - last) / 1000);
+    const visual = map ? null : tune(current());
+    if (!freeze) time += (visual?.speed ?? 1) * Math.min(0.08, (now - last) / 1000);
     last = now;
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
@@ -85,18 +153,6 @@ export function stage(api, root, feat, map) {
     }
     ctx.fillStyle = "#05050b";
     ctx.fillRect(0, 0, w, h);
-    const f = feat(current()),
-      p = f?.pulse,
-      energy =
-        freeze || audio.paused
-          ? 0
-          : (api.signal?.() ??
-            (p?.[
-              Math.floor(
-                (audio.currentTime / Math.min(audio.duration, 120)) * p.length,
-              )
-            ] || 0) / 100);
-    const hue = f?.root != null ? f.root * 30 : 18;
     const { index, lines: words } = lines();
     $("caption").textContent = map
       ? ""
@@ -138,11 +194,10 @@ export function stage(api, root, feat, map) {
         "Drag to rotate · Tap a song to play · Tempo sets angle, energy sets radius, key sets color. Gray tracks are unmeasured.";
       return;
     }
-    $("legend").textContent = api.signal
-      ? "Sonic motion · " + worlds[scene]
-      : p && audio.currentTime < 120
-        ? "Local audio envelope · " + worlds[scene]
-        : "Ambient animation · " + worlds[scene];
+    const { energy, hue, tuned } = visual;
+    const tint = (fallback, offset = 0) => tuned ? "hsl(" + (hue + offset) + " 90% 73%)" : fallback;
+    const windows = tint(scene === 1 ? "#fe56d8" : "#ffa55e");
+    const dust = tint("white", 28);
     if (scene !== 7)
       for (let i = 1; i < 240; i++)
         circle(
@@ -153,7 +208,7 @@ export function stage(api, root, feat, map) {
         );
     if ([0, 3, 6, 9].includes(scene)) {
       const r = m * (0.39 + 0.12 * energy),
-        color = scene === 9 ? 205 : scene === 6 ? 26 : hue;
+        color = tuned ? hue : scene === 9 ? 205 : scene === 6 ? 26 : hue;
       const g = ctx.createRadialGradient(c, d, 0, c, d, m * 1.3);
       g.addColorStop(0, "hsl(" + color + " 95% 60%)");
       g.addColorStop(1, "transparent");
@@ -163,7 +218,7 @@ export function stage(api, root, feat, map) {
         c,
         d,
         r,
-        scene === 9 ? "#21538b" : scene === 6 ? "#ffb343" : "#020206",
+        scene === 9 ? "#21538b" : scene === 6 ? tint("#ffb343", 30) : "#020206",
       );
       for (let i = 0; i < 1100; i++) {
         const a = rand(i) * 6.28 + t * 0.35,
@@ -207,7 +262,7 @@ export function stage(api, root, feat, map) {
               j,
               x + w / 65,
               j,
-              scene === 1 ? "#fe56d8" : "#ffa55e",
+              windows,
               2,
             );
       }
@@ -228,7 +283,7 @@ export function stage(api, root, feat, map) {
           i,
           y + (scene === 2 ? 1 : -1) * m * (0.45 + energy + rand(i) * 0.35),
           "hsla(" +
-            (scene === 2 ? 195 : 140 + (i / w) * 120) +
+            (tuned ? hue + i / w * 60 : scene === 2 ? 195 : 140 + (i / w) * 120) +
             " 90% 65% / .26)",
           3,
         );
@@ -250,7 +305,7 @@ export function stage(api, root, feat, map) {
             c + Math.cos(a) * r,
             d + Math.sin(a) * r,
             rand(i + 6) * 2 + energy,
-            "white",
+            dust,
           );
         else
           line(
@@ -272,9 +327,7 @@ export function stage(api, root, feat, map) {
     if (Math.abs(dx) > 12) {
       if (map) angle += dx / 90;
       else {
-        scene = (scene + (dx < 0 ? 1 : 9)) % 10;
-        $("scene").value = scene;
-        save("scene", scene);
+        select((scene + (dx < 0 ? 1 : worlds.length - 1)) % worlds.length);
       }
       return;
     }
@@ -287,5 +340,8 @@ export function stage(api, root, feat, map) {
     }
   };
   raf = requestAnimationFrame(frame);
-  return () => cancelAnimationFrame(raf);
+  return () => {
+    motion.removeEventListener?.("change", reduce);
+    cancelAnimationFrame(raf);
+  };
 }

@@ -82,6 +82,7 @@ export function analyze(x, rate) {
     bpm,
     key,
     root,
+    rmsDb: 10 * Math.log10(square / (env.length * step)),
     energy: Math.min(1, Math.sqrt(square / x.length) / 0.28),
     brightness: Math.min(1, (change / x.length) * 10),
     trim,

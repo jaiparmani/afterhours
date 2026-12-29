@@ -1033,15 +1033,30 @@ export function studio(api) {
     };
   }
   // Keep the outgoing deck independent so the main element retains all normal event handlers.
-  let tail = null,
-    fadeFrame;
+  let tail = null, fadeFrame, gain = 1, outgoing = 1, fade = 1;
+  function applyVolume() {
+    const base = api.volume();
+    if (tail) {
+      tail.volume = base * outgoing * (1 - fade);
+      tail.muted = audio.muted;
+    }
+    audio.volume = base * gain * fade;
+  }
+  const level = window.afterhoursAutoLevel?.({
+    audio, current, feature: feat, toast,
+    apply(value) { gain = value; applyVolume(); },
+  });
+  audio.addEventListener("volumechange", () => {
+    if (tail) tail.muted = audio.muted;
+  });
   function cancel() {
     if (!tail) return;
     cancelAnimationFrame(fadeFrame);
     tail.pause();
     tail.removeAttribute("src");
     tail = null;
-    audio.volume = api.volume();
+    fade = 1;
+    applyVolume();
   }
   audio.addEventListener("pause", cancel);
   audio.addEventListener("timeupdate", () => {
@@ -1074,6 +1089,8 @@ export function studio(api) {
       .then(() => {
         if (deck !== tail) return;
         if (audio.paused || current() !== t) return cancel();
+        outgoing = gain;
+        fade = 0;
         next();
         const begin = performance.now(),
           incoming = current();
@@ -1081,9 +1098,8 @@ export function studio(api) {
           if (!tail) return;
           if (current() !== incoming) return cancel();
           const f = Math.min(1, (performance.now() - begin) / (1000 * left));
-          deck.volume = (1 - f) * api.volume();
-          deck.muted = audio.muted;
-          audio.volume = f * api.volume();
+          fade = f;
+          applyVolume();
           if (f === 1) return cancel();
           fadeFrame = requestAnimationFrame(ramp);
         }
@@ -1093,8 +1109,10 @@ export function studio(api) {
   });
   return {
     open,
+    applyVolume,
     change(t) {
       log.change(t);
+      level?.change();
       FX.change(t);
       status();
       if (t) log.scan([t]);

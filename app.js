@@ -605,7 +605,7 @@ $("seek").oninput = () => {
 $("volume").oninput = () => {
   settings.volume = +$("volume").value;
   audio.muted = false;
-  audio.volume = settings.volume;
+  plus.applyVolume();
   persist();
 };
 $("mute").onclick = () => {
@@ -954,3 +954,22 @@ if ("serviceWorker" in navigator)
   navigator.serviceWorker
     .register("./offline.js")
     .catch(() => toast("Offline mode unavailable"));
+
+  window.mountQuickPlay?.({
+    audio, toast, current:()=>current, lookup:trackBy,
+    recent:()=>recent.map(trackBy).filter(Boolean),
+    likes:()=>tracks.filter(t=>favorites.has(t.id)),
+    tracks:()=>tracks, valid:t=>!!t && !!(t.blob||t.src),
+    start(t){ playTrack(t); resetUpcoming(); renderQueue(); },
+    ids:()=>queue,
+    commit(ids){
+      queue=ids.slice();
+      persist();
+      renderQueue();
+    },
+    save(name,items){
+      playlists.push({id:crypto.randomUUID(), name, ids:items.map(t=>t.id)});
+      persist();
+      render();
+    }
+  });
