@@ -110,7 +110,8 @@ const tests={
   await play(p,L(11));const q=await open(b.ctx,rig,{unlock:false});await play(q,L(12));await sleep(400);assert(await p.evaluate(()=>audio.paused));assert(await moving(q));await sleep(900);
   const n=await q.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('afterhours:cipher-lru-v1'))));assert(n.includes(vault.tracks[11].parts[0].file)&&n.includes(vault.tracks[12].parts[0].file));},
  async 'the browser restarting the service worker mid-song is not noticed'(p,rig,b){
-  await play(p,L(13));await sleep(300);const id=await p.evaluate(()=>audio.currentSrc),c=await b.ctx.newCDPSession(p);await c.send('ServiceWorker.enable');await c.send('ServiceWorker.stopAllWorkers');await sleep(300);
+  // Cache the encrypted segments only. This isolates recovery from worker lifetime; the cold-download scenario is tested separately.
+  await cachedAll(p,L(13));await play(p,L(13));await sleep(300);const id=await p.evaluate(()=>audio.currentSrc);assert(id.includes('__vault_audio__/'),'the recovery test must use a real worker-backed stream');const c=await b.ctx.newCDPSession(p);await c.send('ServiceWorker.enable');await c.send('ServiceWorker.stopAllWorkers');await sleep(300);
   // A new byte range from the restarted worker, as the player asks for when it needs more of the song.
   const r=await p.evaluate(async u=>{let error;for(let i=0;i<4;i++){if(audio.currentSrc!==u||loadingTrack)return 'moved on';try{const x=await fetch(u,{headers:{Range:'bytes=1000-1999'}}),n=(await x.arrayBuffer()).byteLength;return audio.currentSrc===u&&!loadingTrack?[x.status,n]:'moved on'}catch(e){error=e;await new Promise(r=>setTimeout(r,120));}}if(audio.currentSrc!==u||loadingTrack)return 'moved on';throw error},id);if(r!=='moved on')assert.deepEqual(r,[206,1000]);else await p.waitForFunction(()=>current?.title==='Long 13'&&!loadingTrack&&audio.readyState>=2,null,{timeout:5000}); // A stopped worker may invalidate the old URL before the replacement has finished loading.
   // Chromium 1248 keeps the player's connection when the worker stops, 1260 (installed 26 December 2026) breaks it. So this measures
@@ -521,7 +522,11 @@ const tests={
 };
 const [part,of]=(process.env.PART||'1/1').split('/').map(Number); // PART=1/3: every third check, starting with the first
 const todo=Object.entries(tests).filter(([n])=>!process.argv[2]||n.includes(process.argv[2])).filter((_,i)=>i%of===part-1);let bad=0;const total=todo.length;
-const lane=async()=>{while(todo.length){const [name,fn]=todo.shift(),rig=await startRig({root:process.env.APP||undefined,vault:name.startsWith('passages')?shaped:name.startsWith('large')?big:name.startsWith('synced')?linked:vault,net:{ttfb:250,mbps:80}}),b=await launch(rig);
+const lane=async(jobs)=>{while(jobs.length){const [name,fn]=jobs.shift(),rig=await startRig({root:process.env.APP||undefined,vault:name.startsWith('passages')?shaped:name.startsWith('large')?big:name.startsWith('synced')?linked:vault,net:{ttfb:250,mbps:80}}),b=await launch(rig);
  try{const p=await open(b.ctx,rig);await Promise.race([fn(p,rig,b),sleep(60000).then(()=>{throw Error('test took over 60 s')})]);assert.deepEqual(p.errors,[],'page errors');console.log('ok   '+name);}catch(e){bad++;console.log('FAIL '+name+'\n     '+String(e.message).slice(0,2500));}finally{await b.close().catch(()=>{});rig.stop();}}};
 // Shared GitHub runners are CPU-limited; fewer concurrent audio browsers prevents scheduler stalls from masquerading as playback gaps. All checks still run.
-const lanes=process.env.CI?2:4;await Promise.all(Array.from({length:lanes},()=>lane()));console.log(bad?bad+' failed':total+' end-to-end checks passed');process.exit(bad?1:0);
+const timed=todo.filter(([name])=>name.startsWith('gapless:')||name.startsWith('the browser restarting the service worker'));
+const rest=todo.filter(test=>!timed.includes(test));
+// Measure sub-second audio transitions in isolation, rather than against the CPU load of another browser.
+await lane(timed);
+const lanes=process.env.CI?2:4;await Promise.all(Array.from({length:lanes},()=>lane(rest)));console.log(bad?bad+' failed':total+' end-to-end checks passed');process.exit(bad?1:0);
