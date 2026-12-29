@@ -19,6 +19,18 @@ const toRow=async(p,i)=>{await p.evaluate(i=>{const b=document.getElementById('r
 const rowsWrong=p=>p.evaluate(()=>window.__wrong=()=>{const l=__list,b=document.getElementById('rows').getBoundingClientRect(),r=[...document.querySelectorAll('#rows tr[data-id]')].filter(r=>{const q=r.getBoundingClientRect();return q.bottom>0&&q.top<innerHeight}),i=r.map(r=>r.ariaRowIndex-2);if(b.top>=innerHeight||b.bottom<=0)return '';if(!r.length)return 'blank at '+scrollY;
  if(i.some((x,k)=>k&&x!==i[k-1]+1))return 'hole '+i;const bad=r.findIndex((r,k)=>l[i[k]].id!==r.dataset.id);if(bad>=0)return 'wrong song in row '+i[bad];const top=r[0].getBoundingClientRect().top,end=r.at(-1).getBoundingClientRect().bottom;return top>Math.max(0,b.top)+1?'blank above '+top:end<Math.min(innerHeight,b.bottom)-1?'blank below '+end:''});
 const tests={
+ async 'search: find an instrumental of a song already in the library'(p){
+  await p.route(u=>u.hostname==='itunes.apple.com',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({results:[{wrapperType:'track',kind:'song',trackName:'Long 01',artistName:'Fixture Artist',collectionName:'Fixture Album',artistId:101,collectionId:201,trackTimeMillis:60000},{wrapperType:'track',kind:'song',trackName:'Long 01',artistName:'Fixture Artist',collectionName:'Instrumental Versions',artistId:101,collectionId:202,trackTimeMillis:60000}]})}));
+  await p.evaluate(()=>{const t=T.byTitle('Long 01');t.artist='Fixture Artist';view='all';render();AfterhoursConnect.openTrack(t)});
+  const playbackBefore=await p.evaluate(()=>({request:playRequest,id:current?.id||null,paused:audio.paused}));
+  await p.click('#cxSheetActions [data-s=versions]');await p.click('#faVersions [data-version=Instrumental]');
+  assert.equal(await p.inputValue('#search'),'Long 01 Fixture Artist Instrumental');
+  await p.waitForSelector('.fa-song [data-fa-import]');
+  assert.equal(await p.locator('.fa-song').count(),1,'only the requested version is displayed');
+  assert.equal(await p.locator('.fa-song .fa-act.lib').count(),0,'an instrumental album is not the original recording');
+  await p.click('.fa-song [data-fa-import]');await p.waitForSelector('#importDialog[open]');
+  assert.deepEqual(await p.evaluate(()=>({request:playRequest,id:current?.id||null,paused:audio.paused})),playbackBefore,'discovery leaves the existing player untouched');
+ },
  async 'rapid skipping 20 songs plays the last one and drops the rest'(p,rig){
   await lib(p);await play(p,L(0));rig.log.length=0;const id=await p.evaluate(async()=>{for(let i=0;i<20;i++){next();await new Promise(r=>setTimeout(r,50))}const id=anchorId();await T.until(()=>current?.id===id&&!audio.paused&&audio.currentTime>0);return id});
   await sleep(600);assert.equal(await p.evaluate(()=>current.id),id);assert(await moving(p));},
@@ -43,7 +55,8 @@ const tests={
   assert.deepEqual(await p.evaluate(()=>[current.title,audio.paused||audio.ended]),['Short 01',true]);assert(!/album/.test(await p.textContent('#sleepTimerBtn')),'the timer is used up')},
  async 'searching on a phone: the box and the list stay where they are while you type'(p){
   await p.setViewportSize({width:390,height:780});await p.evaluate(()=>{for(const [n,a] of [['Long 01','Fire Kid'],['Long 02','Find'],['Long 03','Zed']])T.byTitle(n).artist=a});
-  for(const way of ['#search','[data-mobile-nav=search]']){await p.evaluate(()=>{view='home';document.getElementById('search').value='';document.getElementById('search').blur();render();scrollTo(0,0)});await sleep(150);await p.click(way);await sleep(150);
+  assert.equal(await p.locator('#mobileNav [data-mobile-nav]').count(),4);assert.equal(await p.locator('[data-mobile-nav=search]').count(),0);
+  for(const way of ['#search']){await p.evaluate(()=>{view='home';document.getElementById('search').value='';document.getElementById('search').blur();render();scrollTo(0,0)});await sleep(150);await p.click(way);await sleep(150);
    const at=()=>p.evaluate(()=>{const s=document.getElementById('search'),t=document.querySelector('#libraryListing .table');return [Math.round(s.getBoundingClientRect().top),Math.round(s.getBoundingClientRect().width),Math.round(t.getBoundingClientRect().top),document.activeElement===s,scrollY]}),was=await at();assert(was[3],'the keyboard stays');
    let text='';for(const ch of 'fire kid x'){await p.keyboard.type(ch);text+=ch;await sleep(60);assert.deepEqual(await at(),was,way+', after “'+text+'”')}assert.equal(await p.inputValue('#search'),text);
    for(let i=text.length;i;i--){await p.keyboard.press('Backspace');await sleep(40);assert.deepEqual(await at(),was,way+', after deleting to '+(i-1))}
