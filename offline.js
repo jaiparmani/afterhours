@@ -1,5 +1,5 @@
 const prefix = "afterhours-studio-",
-  cacheName = prefix + "quick-play-1";
+  cacheName = prefix + "adaptive-2";
 const shell = [
   "index.html",
   "app.js",
@@ -14,6 +14,9 @@ const shell = [
   "dna-nav.js",
   "sheet-touch.js",
   "studio.css",
+  "adaptive.css",
+  "player-fit.css",
+  "podcasts.js",
   "room.css",
   "room.js",
   "storage.js",

@@ -84,3 +84,9 @@ Open Quick Play from Daily Radio, Quick Actions or Alt+P. Search, reorder the qu
 Settings → Auto level reduces loud recordings toward −18 dBFS RMS when analysis and browser volume controls are available. It never boosts quiet recordings. This is an average signal estimate, so some differences in perceived volume remain. iOS can reserve control for the device.
 
 In Worlds, select Auto · Follow song. Measured energy, brightness, tempo and key shape the scene and motion. A tempo pulse estimates beat spacing when live input is unavailable. Swipe or choose a scene to take control.
+
+### Podcasts and smaller screens
+
+Open Podcasts from the sidebar or Quick Actions. Search Apple’s India directory and follow a show. Opening Podcasts checks shows that have not refreshed for three hours. Refresh checks immediately. Continue listening, speed and skip controls use separate playback, with local follows and positions stored unencrypted on this site. Playback requires a reachable HTTPS publisher stream. Episodes stay out of Music DNA.
+
+Quick Play adapts to the on-screen keyboard and cancels outdated searches. The library renders long lists in batches. Landscape phones get a compact spotlight and larger player targets.

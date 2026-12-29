@@ -1,0 +1,55 @@
+/* Let the station shelf follow its available space, including split view. */
+#home #rs .rs-head {height:auto;min-height:44px}
+#home #rs .rs-head button {min-width:44px;min-height:44px;touch-action:manipulation}
+#home #rs .rs-head :is(#rsBack,#rsNext) {width:44px}
+#home #rs .rs-head h2 {white-space:nowrap}
+#home #rs .rs-pins button {min-height:44px}
+@container (max-width:345px) {
+  #home #rs .rs-head :is(#rsBack,#rsNext) {display:none!important}
+  #home #rs .rs-head #quickLaunch {padding-inline:10px;white-space:nowrap}
+  #home #rs .rs-flow {scroll-padding-inline-start:1px}
+}
+@media (max-height:680px) and (orientation:portrait) {
+  #home #rs {margin-block:10px}
+  #home #rs .rs-item {height:107px}
+  #home #rs .rs-head {margin-bottom:5px!important}
+}
+@media (any-pointer:coarse) {
+  #search,dialog :is(input[type="text"],input[type="search"],textarea) {font-size:16px}
+  #home button {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  #home button:active {filter:brightness(1.22)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #home .hero button,#rs .rs-play {transition:transform 130ms ease-out,filter 130ms}
+  #home .hero button:active,#rs .rs-play:active {transform:scale(.96)}
+}
+#main > header .search {min-width:0}
+#main > header :is(#menu,#profile) {min-width:44px;min-height:44px}
+@media(max-width:740px) {
+  #main {padding-top:env(safe-area-inset-top)}
+  #main > header {height:60px}
+  #main > header .search {height:44px}
+  #hero {min-height:clamp(186px,32svh,275px);padding:clamp(14px,4.8vw,22px)}
+  #hero .carousel {bottom:clamp(14px,4.8vw,22px);right:12px;gap:2px}
+  #hero :is(.carousel button,#like) {width:44px;height:44px}
+  #hero #playAll {min-height:44px;padding-inline:12px}
+}
+@media(max-width:359px) {
+  #hero #playAll {padding-inline:9px;font-size:13px;gap:4px}
+  #hero .actions {gap:4px}
+  #main > header #menu {min-width:32px}
+}
+@media (orientation:landscape) and (max-height:540px) {
+  #main {padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+  #main > header {height:54px;gap:9px}
+  #hero {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;
+    gap:4px 14px;padding:16px;min-height:120px}
+  #hero :is(.kicker,h1,#byline) {grid-column:1;max-width:100%;margin:0}
+  #hero h1 {font-size:clamp(24px,4.1vw,40px)}
+  #hero .actions,#hero .carousel {position:static;margin:0;grid-row:1/4;gap:4px}
+  #hero .actions {grid-column:2}
+  #hero .carousel {grid-column:3}
+  #hero .carousel button {width:44px;height:44px}
+  #hero:after {background:linear-gradient(90deg,#100c15de,#100c1533)}
+  #home #rs {margin-block:6px}
+}

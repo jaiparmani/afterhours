@@ -43,7 +43,7 @@ window.mountQuickPlay = function(player) {
   #quickPlay button[aria-pressed=true],#quickPlay .qp-primary{color:#28150f;background:#ffab87}
   #quickPlay .qp-body{flex:1;min-height:0;overflow:auto;padding:14px 16px calc(22px + env(safe-area-inset-bottom));
     overscroll-behavior-y:contain;scrollbar-width:thin}
-  #quickPlay input{width:100%;min-width:0;height:48px;font:16px system-ui;background:#ffffff0d;
+  #quickPlay input{margin:0;width:100%;min-width:0;height:48px;font:16px system-ui;background:#ffffff0d;
     color:white;outline-offset:-2px;border-radius:15px;padding:0 14px;border:1px solid #ffffff18}
   #quickPlay .qp-row{display:flex;gap:6px;align-items:center;border-top:1px solid #ffffff10;padding:7px 0}
   #quickPlay .qp-info{flex:1;min-width:0;text-align:left}
@@ -52,12 +52,40 @@ window.mountQuickPlay = function(player) {
   #quickPlay .qp-info small{font:450 13px system-ui;color:#bab7c0;margin-top:3px}
   #quickPlay .qp-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;align-items:center}
   #quickPlay .qp-note{color:#bdbac2;font:450 13px/1.5 system-ui;margin:12px 0}
-  #quickPlay .qp-feedback:not(:empty){padding:10px 18px;background:#352722;color:#ffc5ad;overflow-wrap:anywhere}
+  #quickPlay .qp-feedback:not(:empty){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;padding:10px 18px;background:#352722;color:#ffc5ad;overflow-wrap:anywhere}
   @media(max-width:720px){
     #quickPlay{height:90dvh;margin:auto auto 0;border-radius:24px 24px 0 0}
     #quickPlay .qp-body{padding-inline:12px}
     #quickPlay .qp-chips button{padding-inline:10px}
   }
+  #quickPlay[open]{position:fixed;top:var(--qp-top,0px);bottom:var(--qp-bottom,0px);
+    max-height:var(--qp-height,100dvh);padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+  #quickPlay .qp-body{overflow-wrap:anywhere}
+  #quickPlay .qp-body>input[type=search]{position:sticky;top:0;z-index:1;background:#292629;box-shadow:0 -12px 0 #211c20}
+  #quickPlay .qp-row{scroll-margin-top:54px}
+  #quickPlay .qp-row:has(:focus-visible){background:#ffffff09}
+  #quickPlay .qp-note{overflow-wrap:anywhere}
+  @media(max-width:365px){
+    #quickPlay .qp-tabs{margin:0 8px}
+    #quickPlay .qp-tabs button{font-size:13px;padding-inline:1px}
+    #quickPlay .qp-chips button{padding-inline:7px}
+  }
+  @media(min-width:800px) and (hover:hover){
+    #quickPlay{width:min(660px,90vw);height:min(810px,85dvh)}
+    #quickPlay .qp-row:hover{background:#ffffff09}
+    #quickPlay button:enabled:not([aria-pressed=true]):hover{background:#ffffff1f}
+  }
+  #quickPlay[data-short]{height:100dvh;border-radius:14px;padding-top:env(safe-area-inset-top)}
+  #quickPlay[data-short][open]{display:grid;grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:auto auto minmax(0,1fr)}
+  #quickPlay[data-short] .qp-top{grid-area:1/2;padding:0}
+  #quickPlay[data-short] #qpTitle{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  #quickPlay[data-short] .qp-tabs{grid-area:1/1;padding:0;margin:0 0 0 4px;gap:1px}
+  #quickPlay[data-short] .qp-tabs button{font-size:12px;padding:0}
+  #quickPlay[data-short] .qp-feedback{grid-area:2/1/3/-1;font-size:13px;padding-block:2px}
+  #quickPlay[data-short] .qp-body{grid-area:3/1/4/-1;padding:6px 10px calc(10px + env(safe-area-inset-bottom))}
+  #quickPlay[data-short] .qp-body>input[type=search]{height:44px}
+  #quickPlay[data-short] :is(.qp-note,.qp-chips){margin-block:4px}
   @media(prefers-reduced-motion:no-preference){
     #quickPlay[open]{animation:qpIn .2s ease-out}
     @keyframes qpIn{from{opacity:.2;transform:translateY(24px)}}
@@ -138,14 +166,44 @@ window.mountQuickPlay = function(player) {
     count();
     dispose=({find:window.quickFind,queue:window.quickQueue,moments:window.quickMoments})[id](body,api);
   }
+  // iOS resizes the visual viewport independently when the keyboard slides in.
+  const viewport=window.visualViewport;
+  let fitFrame;
+  function fit(){
+    fitFrame=0;
+    const scaled=viewport && viewport.scale!==1;
+    const height=viewport&&!scaled?viewport.height:innerHeight;
+    const top=viewport&&!scaled?viewport.offsetTop:0;
+    dialog.style.setProperty('--qp-height',height+'px');
+    dialog.style.setProperty('--qp-top',top+'px');
+    dialog.style.setProperty('--qp-bottom',Math.max(0,innerHeight-height-top)+'px');
+    dialog.toggleAttribute('data-short',height<500);
+    const input=document.activeElement;
+    if(body.contains(input)&&input.matches('input')){
+      const field=input.getBoundingClientRect(),box=body.getBoundingClientRect();
+      if(field.bottom>box.bottom)body.scrollTop+=field.bottom-box.bottom;
+      if(field.top<box.top)body.scrollTop-=box.top-field.top;
+    }
+  }
+  function scheduleFit(){if(!fitFrame)fitFrame=requestAnimationFrame(fit)}
   function show(id='find'){
-    if(!dialog.open)dialog.showModal();
+    if(!dialog.open){
+      fit();
+      dialog.showModal();
+      window.addEventListener('resize',scheduleFit);
+      viewport?.addEventListener('resize',scheduleFit);
+      viewport?.addEventListener('scroll',scheduleFit);
+    }
     tab(id);
   }
   buttons.forEach(b=>b.onclick=()=>tab(b.dataset.qp));
   dialog.querySelector('#qpDone').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
+    window.removeEventListener('resize',scheduleFit);
+    viewport?.removeEventListener('resize',scheduleFit);
+    viewport?.removeEventListener('scroll',scheduleFit);
+    cancelAnimationFrame(fitFrame);fitFrame=0;
     dispose?.();dispose=null;body.replaceChildren();clearTimeout(timeout);
   });
   dialog.onclick=e=>{

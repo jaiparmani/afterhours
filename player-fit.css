@@ -1,0 +1,41 @@
+/* Let the seek rail keep its slim stroke while the whole row accepts touch. */
+body > footer #seek {
+  min-width: 0;
+  height: 38px;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body > footer #seek::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+}
+body > footer #seek:active { background-size: 100% 7px; }
+body > footer #seek:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body > footer .seek { margin-top: 0; }
+body > footer {
+  padding-left: max(2.5vw, env(safe-area-inset-left));
+  padding-right: max(2.5vw, env(safe-area-inset-right));
+}
+@media (max-width: 740px) {
+  :root { --foot: calc(94px + env(safe-area-inset-bottom)); }
+  body > footer {
+    padding: 6px max(8px, env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    gap: 0;
+  }
+  body > footer .seek {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: env(safe-area-inset-bottom);
+    gap: 7px;
+  }
+  body > footer :is(.controls,.vol) button:is(#prev,#next,#play,#repeat,#shuffle,#up) {
+    width: 44px;
+    height: 44px;
+  }
+  body > footer #detail { min-height: 44px; }
+}
+@media (min-width: 741px) and (max-width: 1050px) {
+  body > footer { grid-template-columns: minmax(0,1fr) minmax(235px,1.2fr) minmax(190px,1fr); gap: 10px; }
+  body > footer .controls { gap: 4px; }
+  body > footer .controls button:not(#detail) { width: 42px; height: 44px; }
+}

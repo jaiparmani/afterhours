@@ -7,7 +7,7 @@
   const ready = () => !silent() && Number.isFinite(audio.duration) && audio.duration > 0;
   let last = -Infinity;
   function report(force = true) {
-    if (!ms || silent()) return;
+    if (!ms || silent() || window.AfterhoursPodcasts?.active()) return;
     if (!force && performance.now() - last < 1000) return;
     last = performance.now();
     try {
@@ -43,7 +43,7 @@
     skips = prefs?.skips === true;
   } catch {}
   function bind() {
-    const set = (name, handler) => { try { ms?.setActionHandler(name, handler); } catch {} };
+    const set = (name, handler) => { try { ms?.setActionHandler(name, handler ? d => window.AfterhoursPodcasts?.remote(name, d) || handler(d) : null); } catch {} };
     set('seekto', d => jump(d.seekTime));
     for (const direction of [-1,1]) {
       set(direction < 0 ? 'seekbackward' : 'seekforward', skips ? d => {

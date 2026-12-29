@@ -79,12 +79,39 @@ function persist() {
   save("queue", queue);
   save("settings", settings);
 }
+// Share the streaming app's accent-insensitive word matching and stable ranking.
+const foldText = value => String(value ?? "").normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const searchKeys = new WeakMap();
+function searchTracks(all, query) {
+  const text = foldText(query).trim();
+  if (!text) return all;
+  const words = text.split(/\s+/);
+  const ranked = Array.from({length: 6}, () => []);
+  for (const t of all) {
+    let key = searchKeys.get(t);
+    if (!key || key.t !== t.title || key.a !== t.artist || key.b !== t.album) {
+      const title = foldText(t.title), artist = foldText(t.artist);
+      key = {t:t.title, a:t.artist, b:t.album, title, artist,
+        all: title + " " + artist + " " + foldText(t.album)};
+      searchKeys.set(t, key);
+    }
+    if (!words.every(word => key.all.includes(word))) continue;
+    const rank = key.title === text ? 0 : key.title.startsWith(text) ? 1 :
+      key.artist.startsWith(text) ? 2 : key.title.includes(text) ? 3 :
+      key.artist.includes(text) ? 4 : 5;
+    ranked[rank].push(t);
+  }
+  return ranked.flat();
+}
+const trackIndex = new Map();
 function trackBy(id) {
-  return tracks.find((t) => t.id === id);
+  return trackIndex.get(id);
 }
 function list() {
-  let a =
-    view === "favorites"
+  const q = $("search").value.trim();
+  if (q) return searchTracks(tracks, q);
+  return view === "favorites"
       ? tracks.filter((t) => favorites.has(t.id))
       : view === "recent"
         ? recent.map(trackBy).filter(Boolean)
@@ -93,14 +120,6 @@ function list() {
               .map(trackBy)
               .filter(Boolean)
           : tracks;
-  let q = $("search").value.trim().toLowerCase();
-  return q
-    ? tracks.filter((t) =>
-        [t.title, t.artist, t.album].some((v) =>
-          String(v).toLowerCase().includes(q),
-        ),
-      )
-    : a;
 }
 function parseLRC(s) {
   return (s || "")
@@ -267,6 +286,8 @@ const plus = studio({
 });
 function rebuild() {
   tracks = [...local, ...remote, ...(settings.hideDemo ? [] : demo)];
+  trackIndex.clear();
+  for (const t of tracks) if (!trackIndex.has(t.id)) trackIndex.set(t.id, t);
   spot = 0;
   if (!current || !trackBy(current.id)) {
     order = tracks.map((t) => t.id);
@@ -322,7 +343,26 @@ function sorted() {
     k = $("sort").value;
   return k ? [...a].sort((x, y) => x[k].localeCompare(y[k])) : a;
 }
-function render() {
+// Yield after each screenful so typing and transport controls stay responsive.
+let rowsJob = 0, searchFrame = 0;
+function paintRows(items, row) {
+  const job = ++rowsJob, el = $("rows");
+  // Keep the visible position stable when favoriting a row far down the list.
+  const first = $("main").scrollTop ? Math.max(40, el.childElementCount) : 40;
+  let at = 0;
+  function draw() {
+    if (job !== rowsJob) return;
+    const chunk = items.slice(at, at ? at + 40 : first);
+    const html = chunk.map((t, i) => row(t, at + i)).join("");
+    if (!at) el.innerHTML = html;
+    else el.insertAdjacentHTML("beforeend", html);
+    at += chunk.length;
+    if (at < items.length) requestAnimationFrame(draw);
+  }
+  draw();
+}
+function render(searchOnly = false) {
+  cancelAnimationFrame(searchFrame);
   let a = sorted(),
     q = $("search").value.trim();
   $("home").hidden = view !== "home" || !!q || !tracks.length;
@@ -338,10 +378,9 @@ function render() {
       "Playlist";
   $("count").textContent = a.length + (a.length === 1 ? " track" : " tracks");
   $("empty").classList.toggle("hide", a.length > 0);
-  $("rows").innerHTML = a
-    .map(
+  paintRows(a,
       (t, i) =>
-        '<div class="row" data-id="' +
+        '<div class="row' + (current?.id === t.id && !audio.paused ? " playing" : "") + '" data-id="' +
         esc(t.id) +
         '"><button class="song" title="Play ' +
         esc(t.title) +
@@ -367,8 +406,12 @@ function render() {
         '">' +
         icon("ellipsis") +
         "</button></div>",
-    )
-    .join("");
+  );
+  if (searchOnly === true) {
+    document.querySelectorAll("[data-view]").forEach((b) =>
+      b.classList.toggle("active", !q && b.dataset.view === view));
+    return;
+  }
   $("cards").innerHTML = picks()
     .map(
       (t) =>
@@ -457,9 +500,14 @@ function playTrack(t, play = true) {
   audio.load();
   save("last", t.id);
   loadLyrics(t);
-  if (!play) resetUpcoming();
-  render();
-  if (play) start();
+  if (!play) {
+    resetUpcoming();
+    render();
+  } else {
+    start();
+    renderNow();
+    renderQueue();
+  }
 }
 function select(t) {
   if (!t) return;
@@ -561,7 +609,8 @@ $("seeAll").onclick = () => navigate("all");
 $("sort").onchange = render;
 $("search").oninput = () => {
   $("main").scrollTop = 0;
-  render();
+  cancelAnimationFrame(searchFrame);
+  searchFrame = requestAnimationFrame(() => render(true));
 };
 $("cards").onclick = (e) =>
   select(trackBy(e.target.closest("[data-id]")?.dataset.id));
@@ -899,7 +948,7 @@ if ("mediaSession" in navigator) {
     },
   })) {
     try {
-      navigator.mediaSession.setActionHandler(name, action);
+      navigator.mediaSession.setActionHandler(name, d => window.AfterhoursPodcasts?.remote(name, d) || action(d));
     } catch {
       /* Action unsupported by this browser */
     }
