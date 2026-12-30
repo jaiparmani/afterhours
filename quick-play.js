@@ -121,7 +121,7 @@ window.mountQuickPlay = function(player) {
         clear();
         if(player.current().id!==t.id)return;
         const end=Number.isFinite(audio.duration)?Math.max(0,audio.duration-.1):offset;
-        try{audio.currentTime=Math.min(offset,end)}catch{player.toast('Could not seek in this recording.')}
+        try{if(!window.AfterhoursPlayer.seek(Math.min(offset,end),{only:t.id})) player.toast('Could not seek in this recording.')}catch{player.toast('Could not seek in this recording.')}
       };
       const expiry=setTimeout(clear,30000);
       cancelSeek=clear;
@@ -132,7 +132,7 @@ window.mountQuickPlay = function(player) {
       }
     }
     dialog.close();
-    if(same){if(audio.paused)audio.play().catch(()=>player.toast('Tap Play to resume.'))}
+    if(same){if(audio.paused)window.AfterhoursPlayer.resume()}
     else player.start(t);
   }
   const api={...player,play,tab,toast:feedback,

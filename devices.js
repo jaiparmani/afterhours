@@ -7,7 +7,7 @@
   const ready = () => !silent() && Number.isFinite(audio.duration) && audio.duration > 0;
   let last = -Infinity;
   function report(force = true) {
-    if (!ms || silent() || window.AfterhoursPodcasts?.active()) return;
+    if (!ms || silent()) return;
     if (!force && performance.now() - last < 1000) return;
     last = performance.now();
     try {
@@ -27,7 +27,7 @@
     const target = Math.max(0, Math.min(audio.duration, seconds));
     try {
       window.AfterhoursPlaylog?.asked?.(target);
-      audio.currentTime = target;
+      AfterhoursPlayer.seek(target);
       report();
     } catch {}
   }
@@ -43,7 +43,7 @@
     skips = prefs?.skips === true;
   } catch {}
   function bind() {
-    const set = (name, handler) => { try { ms?.setActionHandler(name, handler ? d => window.AfterhoursPodcasts?.remote(name, d) || handler(d) : null); } catch {} };
+    const set = (name, handler) => { try { ms?.setActionHandler(name, handler); } catch {} };
     set('seekto', d => jump(d.seekTime));
     for (const direction of [-1,1]) {
       set(direction < 0 ? 'seekbackward' : 'seekforward', skips ? d => {
@@ -65,7 +65,8 @@
     const move = e => {
       if (!drag || e.pointerId !== drag.pointer) return;
       const r = slider.getBoundingClientRect();
-      const fraction = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const pad = slider.id === 'expandedSeek' && matchMedia('(max-width:720px)').matches ? 22 : 0; // half the thumb of room.css: its line starts there
+      const fraction = Math.max(0, Math.min(1, (e.clientX - r.left - pad) / (r.width - 2 * pad)));
       drag.at = fraction * drag.duration;
       slider.value = fraction * Number(slider.max);
       slider.style.setProperty('--progress', fraction * 100 + '%');
@@ -73,7 +74,8 @@
       preview.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2,'0');
       preview.style.left = Math.max(40, Math.min(innerWidth - 40, e.clientX)) + 'px';
       preview.style.top = Math.max(44, r.top - 5) + 'px';
-      preview.hidden = false;
+      preview.hidden = pad > 0; // Now Playing on a phone shows the time large by itself (room.js)
+      slider.dispatchEvent(new Event('scrub'));
     };
     slider.addEventListener('pointerdown', e => {
       if (!ready() || e.button !== 0 || !e.isPrimary || !slider.setPointerCapture) return;
@@ -280,11 +282,11 @@
       const at=pauseAt;resetTalk();
       if(audio.paused && Math.abs(at-audio.currentTime)<.5){
         jump(at-5);
-        audio.play().catch(()=>{$('hpHint').textContent='Tap Play to continue.'});
+        AfterhoursPlayer.resume();
       }
     }else if(!audio.paused){
       pauseAt=audio.currentTime;
-      audio.pause();
+      AfterhoursPlayer.pause();
       $('hpTalk').textContent='Resume −5s';
     }
     renderDeck();
