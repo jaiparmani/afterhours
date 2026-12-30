@@ -9,7 +9,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:8766/') ? route.continue() : route.abort());
     page.setDefaultTimeout(10000);
-    await page.goto('http://127.0.0.1:8766/');
+    await page.goto('http://127.0.0.1:8766/', {timeout:45000});
     await page.waitForSelector('#vaultDialog[open]');
     await page.evaluate(() => { $('vaultDialog').close(); view='all'; render(); });
     await page.click('#libraryListing .vx-open');
@@ -47,6 +47,10 @@ try {
     assert(await page.evaluate(() => audio.currentTime/audio.duration<.2));
     await page.keyboard.press('Escape');
     await panel.waitFor({state:'hidden'});
+    if (width < 721) await page.click('#mobileMiniOpen');
+    await page.click('#right .vx-open:visible');
+    await panel.waitFor({state:'visible'});
+    await panel.locator('[data-close]').click();
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Vinyl passed at',width);

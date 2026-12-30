@@ -13,7 +13,7 @@ const moving=p=>p.evaluate(async()=>{const x=audio.currentTime;await new Promise
 const heavy=(p,o)=>p.evaluate(o=>{const A=AfterhoursTasteAdapter,read=A.journal,extra={};for(const [n,count] of Object.entries(o))extra[A.key(T.byTitle(n))]={count,last:Date.now()};
  A.journal=()=>{const j=read();return {...j,tracks:{...j.tracks,...extra}}};view='all';render();AfterhoursQueue.set(['Long 01','Long 02','Long 03'].map(n=>T.byTitle(n).id))},o); // a listening history, and known next songs
 const asked=(rig,v,i)=>rig.log.filter(r=>v.tracks[i].parts.slice(1).some(x=>x.file===r.file)).length; // past the opening, which loading ahead may take anyway
-const openSettings=p=>p.evaluate(async()=>{document.getElementById('settings').showModal();await new Promise(r=>setTimeout(r,200));document.getElementById('hbBox').scrollIntoView()});
+const openSettings=p=>p.evaluate(async()=>{document.getElementById('settings').showModal();await new Promise(r=>setTimeout(r,200));document.querySelector('.qt-part[data-name=Playback]').open=true;document.getElementById('hbBox').scrollIntoView()});
 // Scrolls a long list by hand: to where row i must be, going by the height of the whole list.
 const toRow=async(p,i)=>{await p.evaluate(i=>{const b=document.getElementById('rows').getBoundingClientRect();scrollTo({top:b.top+scrollY+b.height*(i+.5)/list().length-innerHeight/2,behavior:'instant'})},i);await sleep(250)};
 // What is wrong with the rows on screen now, or ''. Every row must be the song its number says, in order, without holes.
@@ -43,13 +43,59 @@ const tests={
   await p.route(u=>u.hostname==='itunes.apple.com',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({results:[{wrapperType:'track',kind:'song',trackName:'Long 01',artistName:'Fixture Artist',collectionName:'Fixture Album',artistId:101,collectionId:201,trackTimeMillis:60000},{wrapperType:'track',kind:'song',trackName:'Long 01',artistName:'Fixture Artist',collectionName:'Instrumental Versions',artistId:101,collectionId:202,trackTimeMillis:60000}]})}));
   await p.evaluate(()=>{const t=T.byTitle('Long 01');t.artist='Fixture Artist';view='all';render();AfterhoursConnect.openTrack(t)});
   const playbackBefore=await p.evaluate(()=>({request:playRequest,id:current?.id||null,paused:audio.paused}));
-  await p.click('#cxSheetActions [data-s=versions]');await p.click('#faVersions [data-version=Instrumental]');
+  await p.click('#trackDialog .qt-rest');await p.click('#cxSheetActions [data-s=versions]');await p.click('#faVersions [data-version=Instrumental]');
   assert.equal(await p.inputValue('#search'),'Long 01 Fixture Artist Instrumental');
-  await p.waitForSelector('.fa-song [data-fa-import]');
+  await p.waitForSelector('.fa-song .fa-act');
   assert.equal(await p.locator('.fa-song').count(),1,'only the requested version is displayed');
   assert.equal(await p.locator('.fa-song .fa-act.lib').count(),0,'an instrumental album is not the original recording');
-  await p.click('.fa-song [data-fa-import]');await p.waitForSelector('#importDialog[open]');
+  assert.match(await p.locator('.fa-song .fa-act').innerText(),/Get/,'it can be downloaded');
+  await p.click('.fa-note [data-fa-import]');await p.waitForSelector('#importDialog[open]');
   assert.deepEqual(await p.evaluate(()=>({request:playRequest,id:current?.id||null,paused:audio.paused})),playbackBefore,'discovery leaves the existing player untouched');
+ },
+ async 'search: another version of a song you own is sent to the importer'(p){
+  const song=(trackName,collectionName,collectionId,secs)=>({wrapperType:'track',kind:'song',trackName,artistName:'Artist 1',collectionName,artistId:101,collectionId,trackTimeMillis:secs*1000}),sent=[];
+  await p.route(u=>u.hostname==='itunes.apple.com',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({results:[song('Long 01','Album 1',201,60),song('Long 01 (Acoustic)','Sessions',202,61),song('Something else','Album 1',201,99)]})}));
+  await p.route(u=>u.hostname==='afterhours-https-import.onrender.com',r=>{const q=r.request(),h={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'};if(q.method()==='OPTIONS')return r.fulfill({status:204,headers:h});const at=new URL(q.url()).pathname;if(at==='/v1/request'){sent.push(q.postDataJSON());return r.fulfill({status:202,headers:h,json:{status:'queued',requestNumber:77}})}return r.fulfill({headers:h,json:{busy:false,queue:[77],recentAttempts:[]}})});
+  await p.evaluate(()=>{localStorage['afterhours:importer-key-v1']='"synthetic"';const rec=(n,title,duration,album)=>({id:`00000000-0000-4000-8000-00000000000${n}`,title,artist:'Artist 1',duration,releases:[{id:`00000000-0000-4000-8000-00000000001${n}`,title:album}]});
+   AfterhoursStats.metadata=async()=>({recordings:[rec(1,'Long 01',60,'Album 1'),rec(2,'Long 01',61,'Acoustic Sessions'),rec(3,'Long 01 (acoustic)',61,'Sessions')]})});
+  await p.fill('#search','long 01');
+  await p.click('.fa-song [data-fa-versions]');await p.waitForSelector('#faVersions [data-fv]');
+  assert.deepEqual(await p.locator('#faVersions .fa-song strong').allInnerTexts(),['Long 01','Long 01 (Acoustic)'],'versions of this song only');
+  assert.deepEqual(await p.locator('#faVersions .fa-act').allInnerTexts(),['▶','＋ Get'],'yours plays, the other can be fetched');
+  if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/versions.png'});
+  await p.click('#faVersions [data-fv="1"]');await p.check('#faConsentBox');await p.click('#faConsent [data-yes]');
+  await p.waitForFunction(()=>/Queued/.test(document.querySelector('#faVersions [data-fv="1"]').textContent));
+  assert.deepEqual(sent.map(x=>[x.title,x.album,x.duration,x.licenseConfirmed]),[['Long 01 (acoustic)','Sessions',61,true]],'the exact version is asked for, once');
+  assert.equal(await p.evaluate(()=>!!AfterhoursTracker.inLibrary(AfterhoursDiscovery.requests()[0])),false,'the copy you had does not count as its arrival');
+  const before=await p.evaluate(()=>[playRequest,current?.id||null,audio.paused]);
+  // It lands: the number the importer gave is what counts.
+  await p.evaluate(()=>{const t={...tracks.find(t=>t.title==='Long 01'),id:'landed',title:'Long 01 (acoustic)',album:'Sessions',duration:61};t.vault={...t.vault,requestNumber:77};tracks=[...tracks,t]});
+  await p.waitForFunction(()=>document.querySelector('#faVersions [data-fv="1"]').textContent==='▶');
+  assert.deepEqual(await p.evaluate(()=>[playRequest,current?.id||null,audio.paused]),before,'it waits for you to play it');
+ },
+ async 'search: Soulseek can be asked for the typed words, also for a song you own'(p){
+  const found=[{title:'Long 01',artist:'Artist 1',album:'Album 1',duration:60,flac:true,peers:12,path:'Artist 1/Album 1/01 - Long 01.flac'},{title:'Long 01 (Live)',artist:'<b>rips</b>',album:'Bootlegs',duration:64,flac:false,peers:1,path:'rips/Bootlegs/Artist 1 - Long 01 (Live).mp3'}],asks=[],sent=[];let old=false;
+  await p.route(u=>u.hostname==='itunes.apple.com',r=>r.abort());
+  await p.route(u=>u.hostname==='afterhours-https-import.onrender.com',r=>{const q=r.request(),h={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'};if(q.method()==='OPTIONS')return r.fulfill({status:204,headers:h});const at=new URL(q.url()).pathname;
+   if(at==='/v1/search'){if(old)return r.fulfill({status:404,headers:h,json:{error:'Not found'}});asks.push(q.postDataJSON().text);return r.fulfill({headers:h,json:asks.length<2?{state:'searching',items:[]}:{state:'done',items:found}})}
+   if(at==='/v1/request'){sent.push(q.postDataJSON());return r.fulfill({status:202,headers:h,json:{status:'queued',requestNumber:78}})}return r.fulfill({headers:h,json:{busy:false,queue:[78],recentAttempts:[]}})});
+  await p.evaluate(()=>{localStorage['afterhours:importer-key-v1']='"synthetic"';const rec=(n,title,artist,duration,album)=>({id:`00000000-0000-4000-8000-00000000000${n}`,title,artist,duration,releases:[{id:`00000000-0000-4000-8000-00000000001${n}`,title:album}]});
+   AfterhoursStats.metadata=async()=>({recordings:[rec(1,'Long 01','Artist 1',60,'Album 1'),rec(2,'Long 01 (live)','Someone Else',64,'Elsewhere'),rec(3,'Long 01 (live)','Artist 1',64,'On Stage')]})});
+  await p.fill('#search','lo');assert.equal(await p.locator('.fa-ask').isDisabled(),true,'two letters are too few');
+  await p.fill('#search','long 01');await p.waitForSelector('.fa-ask:enabled');
+  assert(await p.locator('#rows tr[data-id]').count()>0,'the song is in the library');assert.match(await p.locator('.fa-ask').innerText(),/Search Soulseek for “long 01”/);
+  assert(await p.evaluate(()=>document.querySelector('.fa-ask').getBoundingClientRect().top<document.querySelector('#rows').getBoundingClientRect().top),'it stands above your own songs');
+  assert.deepEqual(asks,[],'nothing is searched before the tap');
+  await p.click('.fa-ask');await p.waitForSelector('[data-fs="1"]');
+  assert.deepEqual(asks,['long 01','long 01']);assert.deepEqual(await p.locator('.fa-slsk .fa-act').allInnerTexts(),['▶','＋ Get']);
+  assert.match(await p.locator('.fa-slsk .fa-song').nth(1).innerText(),/<b>rips<\/b> · Bootlegs · 1:04 · MP3 320 · 1 person has it/);
+  if(process.env.SHOTS){await p.screenshot({path:process.env.SHOTS+'/soulseek.png'});await p.setViewportSize({width:390,height:844});await sleep(400);await p.screenshot({path:process.env.SHOTS+'/soulseek-phone.png'})}
+  await p.click('[data-fs="1"]');await p.check('#faConsentBox');await p.click('#faConsent [data-yes]');
+  await p.waitForFunction(()=>/Queued/.test(document.querySelector('[data-fs="1"]').textContent));
+  assert.deepEqual(sent.map(x=>[x.title,x.artist,x.duration,x.licenseConfirmed]),[['Long 01 (live)','Artist 1',64,true]],'the artist named in the file path, not in the guess');
+  old=true;await p.fill('#search','long 02');assert.equal(await p.locator('[data-fs]').count(),0,'other words, new search');
+  await p.click('.fa-ask');await p.waitForFunction(()=>/older version/.test(document.querySelector('.fa-slsk .fa-msg').textContent));
+  await p.fill('#search','');await p.waitForSelector('.fa-slsk',{state:'hidden'});
  },
  async 'rapid skipping 20 songs plays the last one and drops the rest'(p,rig){
   await lib(p);await play(p,L(0));rig.log.length=0;const id=await p.evaluate(async()=>{for(let i=0;i<20;i++){next();await new Promise(r=>setTimeout(r,50))}const id=anchorId();await T.until(()=>current?.id===id&&!audio.paused&&audio.currentTime>0);return id});
@@ -94,10 +140,12 @@ const tests={
   await play(p,L(0));await p.evaluate(()=>AfterhoursHabit.set(1));await p.waitForFunction(()=>/would not store/.test(AfterhoursHabit.status().why),null,{timeout:20000}).catch(()=>{});await sleep(3000);const own=new Set(vault.tracks[15].parts.map(x=>x.file)),seen={};for(const r of rig.log)if(own.has(r.file))seen[r.file]=(seen[r.file]||0)+1;
   const most=Math.max(0,...Object.values(seen));assert(most>0,'it tried');assert(most<=2,'one part was asked for '+most+' times');assert.match(await p.evaluate(()=>AfterhoursHabit.status().why),/would not store/)},
  async 'a playlist narrowed by a search inside it is not reordered behind your back'(p){
+  await p.evaluate(()=>{AfterhoursQuiet.short=0}); // filters on a list as short as this one too
   await p.evaluate(()=>{const ids=tracks.filter(t=>t.vault).slice(0,6).map(t=>t.id);playlists.push({id:'nar',name:'Narrow',ids});AfterhoursConnect.go('pl:nar')});await p.waitForFunction(()=>list().length===6);
   await p.evaluate(()=>{const i=document.querySelector('[data-fi-text]');i.value=list()[4].title;i.dispatchEvent(new Event('input',{bubbles:true}))});await p.waitForFunction(()=>list().length===1);
-  const was=await p.evaluate(()=>playlists.find(x=>x.id==='nar').ids.join());await p.evaluate(()=>[...document.querySelectorAll('button')].find(b=>/select/i.test(b.dataset.cx||b.dataset.a||b.textContent)&&b.offsetParent).click());await p.click('#rows tr[data-id] .track');await p.click('[data-sel=up]:not([disabled])');assert.equal(await p.evaluate(()=>playlists.find(x=>x.id==='nar').ids.join()),was)},
+  const was=await p.evaluate(()=>playlists.find(x=>x.id==='nar').ids.join());await p.click('#cxHeader [data-cx=head-more]');await p.evaluate(()=>[...document.querySelectorAll('button')].find(b=>/select/i.test(b.dataset.cx||b.dataset.a||b.textContent)&&b.offsetParent).click());await p.click('#rows tr[data-id] .track');await p.click('[data-sel=up]:not([disabled])');assert.equal(await p.evaluate(()=>playlists.find(x=>x.id==='nar').ids.join()),was)},
  async 'typing in a playlist narrows it, keeps its order, and that is what plays'(p){
+  await p.evaluate(()=>{AfterhoursQuiet.short=0}); // filters on a list as short as this one too
   await p.evaluate(()=>{playlists.push({id:'ty1',name:'Typed',ids:['Long 07','Short 03','Long 01','Short 01'].map(n=>T.byTitle(n).id)});settings.shuffle=false;settings.autoNext=true;view='pl:ty1';render()});const titles=()=>p.evaluate(()=>[...document.querySelectorAll('#rows tr[data-id] b')].map(b=>b.textContent));
   await p.click('[data-fi-text]');await p.keyboard.type('long ',{delay:30});await sleep(100);assert.deepEqual(await titles(),['Long 07','Long 01']);assert.equal(await p.evaluate(()=>document.activeElement.matches('[data-fi-text]')),true,'typing goes on');assert.equal(await p.evaluate(()=>audio.paused),true,'the space bar is a space');
   await p.click('#rows tr[data-id] .track');await p.waitForFunction(()=>current?.title==='Long 07'&&audio.currentTime>.3);await p.evaluate(()=>next());await p.waitForFunction(()=>current?.title==='Long 01',null,{timeout:8000});
@@ -143,6 +191,12 @@ const tests={
   await lib(p);await play(p,L(0));await full(p,L(0));await cachedAll(p,L(1));rig.cond.offline=true;await b.ctx.setOffline(true);await sleep(300);assert(await moving(p),'keeps playing');
   await play(p,L(1));const id=await p.evaluate(async()=>{const x=T.byTitle('Long 18');playTrack(x);await new Promise(r=>setTimeout(r,300));return current.title});assert.equal(id,L(1),'unsaved song refused without stopping the music');
   rig.cond.offline=false;await b.ctx.setOffline(false);await play(p,L(18));},
+ async 'Safari says offline when it is not: songs that are not saved still play; a real loss still says so'(p0,rig,b){
+  await b.ctx.addInitScript(()=>Object.defineProperty(Navigator.prototype,'onLine',{configurable:true,get:()=>false}));const p=await open(b.ctx,rig,{unlock:false});await lib(p);const refused=t=>p.evaluate(t=>AfterhoursPlayback.blocked(T.byTitle(t)),t);
+  await sleep(1500);assert.equal(await p.evaluate(()=>navigator.onLine),false);assert.equal(await refused(L(9)),false,'a song that can be reached is not refused');assert(!await p.evaluate(()=>document.documentElement.classList.contains('ah-offline')));
+  await play(p,L(9));assert(await moving(p),'plays'); // and with the connection really gone, the next look notices
+  rig.cond.offline=rig.cond.siteDown=true;assert.equal(await p.evaluate(()=>AfterhoursNetwork.check()),false);assert.equal(await refused(L(18)),true);
+  rig.cond.offline=rig.cond.siteDown=false;assert.equal(await p.evaluate(()=>AfterhoursNetwork.check()),true);await play(p,L(18));},
  async 'offline launch: app, library and a kept song work with no network'(p,rig,b){
   await p.evaluate(async t=>{await AfterhoursPrefetch.saveOffline([T.byTitle(t).id])},L(6));await p.evaluate(t=>T.until(()=>AfterhoursPrefetch.offlineState(T.byTitle(t))==='saved'),L(6));
   const q0=await open(b.ctx,rig,{unlock:false});await sleep(1500);await q0.close();rig.cond.offline=rig.cond.siteDown=true;await b.ctx.setOffline(true);
@@ -153,7 +207,7 @@ const tests={
  async 'full device storage does not stop playback'(p){await p.evaluate(()=>{const put=Cache.prototype.put;Cache.prototype.put=function(k,...a){return String(k.url||k).includes('__cipher__')?Promise.reject(new DOMException('full','QuotaExceededError')):put.call(this,k,...a)}});await play(p,L(8));assert(await moving(p));await play(p,L(9));},
  async 'slow network: starts, never downloads ahead before the current song'(p,rig){rig.cond.mbps=3;rig.cond.ttfb=1500;await lib(p);const ms=await play(p,L(10));assert(ms<9000,'start '+ms);assert(await moving(p));},
  async 'refresh keeps queue and position; cached start needs no network'(p,rig,b){
-  await play(p,L(2));await full(p,L(2));await p.evaluate(()=>{queue=[T.byTitle('Long 09').id];persist();audio.currentTime=20});await sleep(5500);await p.reload();await p.waitForFunction(()=>typeof tracks!=='undefined'&&tracks.some(t=>t.vault));await sleep(2500);
+  await play(p,L(2));await full(p,L(2));await p.evaluate(()=>{AfterhoursQueue.set([T.byTitle('Long 09').id]);audio.currentTime=20});await sleep(5500);await p.reload();await p.waitForFunction(()=>typeof tracks!=='undefined'&&tracks.some(t=>t.vault));await sleep(2500);
   const r=await p.evaluate(()=>({q:queue.map(id=>trackBy(id).title),c:current?.title,t:audio.currentTime}));assert.deepEqual(r.q,['Long 09']);assert.equal(r.c,L(2));assert(r.t>15,'position '+r.t);},
  async 'two tabs: only one plays, and both keep their cache records'(p,rig,b){
   await play(p,L(11));const q=await open(b.ctx,rig,{unlock:false});await play(q,L(12));await sleep(400);assert(await p.evaluate(()=>audio.paused));assert(await moving(q));await sleep(900);
@@ -244,10 +298,10 @@ const tests={
   const one=await p.evaluate(()=>{const t=tracks.filter(t=>t.vault&&t.id!==current?.id).pop(); // not the one just heard
    if(!favorites.has(t.id))fav(t);AfterhoursLibraryAudit.syncRules();return t.id});assert.deepEqual(await p.evaluate(()=>playlists.find(p=>p.autoSync).ids),[one]);
   // offline: kept, and let go when the song leaves the list
-  await go();await sleep(200);await p.click('#cxHeader [data-h=offline]');await p.waitForFunction(i=>AfterhoursPrefetch.offline().includes(i),one,{timeout:5000});assert.equal(await p.evaluate(async()=>{const x={id:'second',name:'Second',ids:[tracks.find(t=>t.vault).id]};playlists.push(x);const a=AfterhoursOfflineLists.sync();await AfterhoursOfflineLists.toggle(x);await a;const kept=AfterhoursOfflineLists.on('second')&&AfterhoursPrefetch.offline().includes(x.ids[0]);playlists.pop();await AfterhoursOfflineLists.sync();return kept}),true,'a choice during an update was lost');await sleep(100);assert.match(await p.textContent('#cxHeader [data-h=offline]'),/Kept/);
+  await go();await sleep(200);await p.click('#cxHeader [data-cx=head-more]');await p.click('#cxHeader [data-h=offline]');await p.waitForFunction(i=>AfterhoursPrefetch.offline().includes(i),one,{timeout:5000});assert.equal(await p.evaluate(async()=>{const x={id:'second',name:'Second',ids:[tracks.find(t=>t.vault).id]};playlists.push(x);const a=AfterhoursOfflineLists.sync();await AfterhoursOfflineLists.toggle(x);await a;const kept=AfterhoursOfflineLists.on('second')&&AfterhoursPrefetch.offline().includes(x.ids[0]);playlists.pop();await AfterhoursOfflineLists.sync();return kept}),true,'a choice during an update was lost');await sleep(100);assert.match(await p.textContent('#cxHeader [data-h=offline]'),/Kept/);
   await p.evaluate(async i=>{fav(trackBy(i));AfterhoursLibraryAudit.syncRules();await AfterhoursOfflineLists.sync()},one);assert.deepEqual(await p.evaluate(()=>AfterhoursPrefetch.offline()),[]);
   // deleting removes it, undo brings it back, and neither touches the rule
-  await go();await sleep(200);await p.click('#cxHeader [data-h=delete]');assert.equal(await p.evaluate(()=>playlists.some(p=>p.autoSync)),false);await p.click('#cxToast button');assert.equal(await p.evaluate(()=>playlists.some(p=>p.autoSync)),true)},
+  await go();await sleep(200);if(!await p.isVisible('#cxHeader [data-h=delete]'))await p.click('#cxHeader [data-cx=head-more]');await p.click('#cxHeader [data-h=delete]');assert.equal(await p.evaluate(()=>playlists.some(p=>p.autoSync)),false);await p.click('#cxToast button');assert.equal(await p.evaluate(()=>playlists.some(p=>p.autoSync)),true)},
  async 'one door to the player: a place saved for one song never lands in another'(p){
   await play(p,L(0));const id=await p.evaluate(()=>current.id);
   assert.equal(await p.evaluate(()=>AfterhoursPlayer.seek(30,{only:'another-song'})),false);assert((await p.evaluate(()=>audio.currentTime))<10);
@@ -289,12 +343,45 @@ const tests={
   for(const y of [300,420,540,640]){await p.evaluate(()=>document.getElementById('trackDialog').close());const at=await p.evaluate(y=>{const r=[...document.querySelectorAll('#rows tr[data-id]')].find(r=>r.getBoundingClientRect().bottom>y).getBoundingClientRect();return {x:r.left+r.width*.35,y:r.top+r.height/2}},y);
    await touch('touchStart',at.x,at.y);await sleep(900);await touch('touchEnd');await sleep(200);const s=await now();assert.deepEqual([await p.evaluate(()=>document.getElementById('trackDialog').open),s.cur,s.load,s.fav],[true,was.cur,null,was.fav],'held at '+y)}
   assert.equal(await p.evaluate(()=>document.activeElement.id),'trackDialog','no button is marked before you touch one');
-  await p.click('#cxSheetActions [data-s=select]');assert.equal(await p.textContent('#cxSelBar b'),'1 selected')},
+  await p.click('#trackDialog .qt-rest');await p.click('#cxSheetActions [data-s=select]');assert.equal(await p.textContent('#cxSelBar b'),'1 selected')},
+ async 'Home: the pile. Another and Back, a flick, Play goes on down the pile, and the song you stopped waits on top'(p){
+  await p.evaluate(()=>{const A=AfterhoursTasteAdapter;for(const n of ['Long 01','Long 02'])A.feedback(A.key(T.byTitle(n)),'more');view='home';render()});await sleep(900);const st=()=>p.evaluate(()=>({pile:AfterhoursPile.list(),why:document.querySelector('[data-pl=why]').textContent,play:document.querySelector('[data-pl=play] b').textContent,cur:current?.id,on:!audio.paused,q:queue.slice()}));
+  const a=await st();assert(a.pile.length>3);await p.click('[data-pl=next]');assert.deepEqual((await st()).pile,[...a.pile.slice(1),a.pile[0]]);await p.click('[data-pl=back]');assert.deepEqual((await st()).pile,a.pile);await sleep(500);
+  const r=await p.evaluate(()=>{const r=document.querySelector('.pl-sleeve[data-at="0"]:not([data-gone])').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]});await p.mouse.move(...r);await p.mouse.down();for(let i=1;i<=6;i++)await p.mouse.move(r[0]-25*i,r[1]);await p.mouse.up();const f=await st();assert.equal(f.pile[0],a.pile[1]);assert.equal(f.on,false,'a flick plays nothing');
+  const id=await p.evaluate(()=>{const t=T.byTitle('Long 01').id;while(AfterhoursPile.list()[0]!==t&&AfterhoursPile.list().includes(t))AfterhoursPile.next();return t});const c=await st();assert.equal(c.pile[0],id);await p.click('[data-pl=play]');await p.waitForFunction(id=>current?.id===id&&!audio.paused&&audio.currentTime>.2,id,{timeout:9000});const d=await st();assert.deepEqual(d.q,c.pile.slice(1));assert.equal(d.play,'Pause');
+  await p.evaluate(()=>{audio.pause();audio.currentTime=15});await sleep(500);const s=await st();assert.equal(s.why,'You stopped at 0:15');assert.equal(s.play,'Carry on');assert.equal(s.pile[0],id);await p.evaluate(()=>{const A=AfterhoursTasteAdapter;for(const n of ['Long 01','Long 02'])A.feedback(A.key(T.byTitle(n)),'clear')})},
+ async 'sleeves: a cover travels to its page and back, flies to the player, and a flick in Now Playing changes the song'(p){
+  await p.emulateMedia({reducedMotion:'no-preference'});await p.setViewportSize({width:390,height:844});await p.evaluate(()=>{window.__fly=0;new MutationObserver(l=>{for(const m of l)for(const n of m.addedNodes)if(n.className==='sv-fly')__fly++}).observe(document.body,{childList:true});playlists.push({id:'sv1',name:'Sleeves',ids:['Long 01','Long 02'].map(n=>T.byTitle(n).id)});settings.shuffle=false;view='playlists';render()});await sleep(500);
+  const clean=async n=>{await sleep(900);assert.deepEqual(await p.evaluate(()=>[document.querySelectorAll('.sv-fly,.sv-out,.sv-under').length,document.querySelectorAll('.sv-wait').length]),[0,0],n+': nothing left behind')};
+  await p.click('#cxHeader .cx-tile[data-go="pl:sv1"] strong');await sleep(80);assert.equal(await p.evaluate(()=>view),'pl:sv1');assert.equal(await p.evaluate(()=>__fly),1,'to the page');await clean('open');assert(await p.isVisible('#cxHeader .cx-mosaic'));
+  await p.click('#cxHeader [data-cx=back]');await sleep(120);assert.equal(await p.evaluate(()=>view),'playlists');assert.equal(await p.evaluate(()=>__fly),2,'and back');await clean('back');
+  await p.evaluate(()=>{view='all';render()});await sleep(300);await p.click('#rows tr[data-id] .track');await p.waitForFunction(()=>current&&!audio.paused&&audio.currentTime>.2,null,{timeout:9000});assert.equal(await p.evaluate(()=>__fly),3,'to the player');await clean('play');
+  await p.evaluate(()=>AfterhoursQueue.set(['Long 02','Long 03'].map(n=>T.byTitle(n).id)));await p.click('#mobileMiniOpen');await sleep(900);
+  const flick=async(dx,steps=6)=>{const r=await p.evaluate(()=>{const r=document.getElementById('nowArt').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]});await p.mouse.move(...r);await p.mouse.down();for(let i=1;i<=steps;i++){await p.mouse.move(r[0]+dx*i/steps,r[1]+1);if(steps>6)await sleep(40)}if(steps>6)await sleep(150);await p.mouse.up()};
+  await flick(-40,10);await sleep(400);assert.notEqual(await p.evaluate(()=>current.title),'Long 02','a short pull changes nothing');await clean('short pull');
+  await flick(-190);await p.waitForFunction(()=>current?.title==='Long 02'&&!audio.paused,null,{timeout:9000});await clean('flick left');assert(await p.evaluate(()=>document.body.classList.contains('now-screen-open')),'the player stays open');
+  await flick(190);await p.waitForFunction(()=>current?.title!=='Long 02',null,{timeout:9000});await clean('flick right');
+  await p.emulateMedia({reducedMotion:'reduce'});const n=await p.evaluate(()=>__fly);await p.evaluate(()=>document.getElementById('closeRight').click());await sleep(500);await p.evaluate(()=>{view='playlists';render()});await p.click('#cxHeader .cx-tile[data-go="pl:sv1"] strong');await sleep(200);assert.equal(await p.evaluate(()=>__fly),n,'still with Reduce Motion')},
+ async 'quiet: four places and More; every tool, setting and song action is still there'(p){
+  await p.setViewportSize({width:1440,height:900});await p.evaluate(()=>{view='home';render()});await sleep(500);const seen=()=>p.evaluate(()=>[...document.querySelectorAll('.sidebar .nav')].filter(b=>b.offsetHeight).map(b=>b.querySelector('span').textContent.trim()));
+  assert.deepEqual(await seen(),['Home','Library','Playlists','For you','More','Settings']);
+  await p.click('#quietMoreBtn');const names=await p.evaluate(()=>[...document.querySelectorAll('#quietMore section button')].map(b=>b.textContent));for(const n of ['Trending','Podcasts','Requests','Add music','Import playlists','Ask','Start DJ','Lyrics','Features','Brain','Quick Play','Listening room','Headphones','Music DNA','Mix lab','Smart rules','Music map','Discover','Library health','Daily Radio'])assert(names.includes(n),n+' is missing: '+names);assert.equal(new Set(names).size,names.length);
+  await p.click('#quietMore section button:text-is("Trending")');await sleep(300);assert.equal(await p.evaluate(()=>view+document.getElementById('quietMore').open),'trendingfalse');assert(await p.evaluate(()=>document.getElementById('quietMoreBtn').classList.contains('active')));
+  for(const [name,open] of [['Smart rules','.taste-dialog[open]'],['Quick Play','#quickPlay[open]'],['Headphones','#hpDeck[open]'],['Music DNA','#plus[open]']]){await p.evaluate(()=>AfterhoursQuiet.more());await p.click(`#quietMore section button:text-is("${name}")`);await p.waitForSelector(open,{timeout:4000});await p.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()))}
+  // settings: five names; everything that was in the long list is inside one of them, and opening it again changes nothing
+  const had=await p.evaluate(()=>[...document.querySelectorAll('#settings :is(button,input,select)')].filter(x=>!x.matches('.close')).length);const parts=async()=>{await p.click('#settingsBtn');await sleep(350);const r=await p.evaluate(()=>{const s=document.getElementById('settings');return {names:[...s.querySelectorAll(':scope>.qt-part')].map(d=>d.dataset.name),loose:[...s.children].filter(e=>!e.matches('.close,h2,.qt-part')&&e.offsetHeight).map(e=>e.id||e.tagName),n:[...s.querySelectorAll('.qt-part :is(button,input,select)')].length}});await p.evaluate(()=>document.getElementById('settings').close());return r};
+  const a=await parts();assert.deepEqual(a.names,['Playback','Library','Lyrics','This device','Your data']);assert.deepEqual(a.loose,[]);assert(a.n>=had,a.n+' of '+had);assert.deepEqual(await parts(),a);
+  await p.click('#settingsBtn');await p.click('.qt-part[data-name=Playback]>summary');assert(await p.isVisible('#hpOpen'));await p.click('.qt-part[data-name=Library]>summary');assert(await p.isVisible('#clearDemo'));await p.evaluate(()=>document.getElementById('settings').close());
+  // the library plays from its title; a song's sheet and a list keep the rest behind one button
+  await p.evaluate(()=>{view='all';render()});await p.click('#playAll');await p.waitForFunction(()=>current&&!audio.paused&&audio.currentTime>.1,null,{timeout:9000});
+  await p.evaluate(()=>AfterhoursConnect.openTrack(T.byTitle('Long 01')));await sleep(300);assert(!await p.isVisible('#trackDialog [data-s=remove-app]'));await p.click('#trackDialog .qt-rest');for(const s of ['[data-s=remove-app]','[data-s=versions]','[data-rest]'])assert(await p.isVisible('#trackDialog '+s),s);await p.evaluate(()=>document.getElementById('trackDialog').close());await sleep(100);await p.evaluate(()=>AfterhoursConnect.openTrack(T.byTitle('Long 02')));await sleep(300);assert(!await p.isVisible('#trackDialog [data-s=remove-app]'),'short again');await p.evaluate(()=>document.getElementById('trackDialog').close());
+  await p.evaluate(()=>{const id=crypto.randomUUID();playlists.push({id,name:'Q',ids:[T.byTitle('Long 01').id]});AfterhoursConnect.go('pl:'+id)});await sleep(200);assert(!await p.isVisible('#cxHeader [data-h=rename]'));await p.click('#cxHeader [data-cx=head-more]');for(const h of ['queue','rename','dup','delete','select'])assert(await p.isVisible(`#cxHeader [data-h=${h}]`),h);
+  await p.evaluate(()=>AfterhoursConnect.go('album:Album 1'));await sleep(200);assert(!await p.isVisible('#cxHeader [data-h=select]'),'closed on the next page')},
  async 'the player takes the colour of the cover, keeps one row of tools, and Home names what it will play'(p){
   await p.setViewportSize({width:390,height:844});await play(p,L(0));await p.evaluate(()=>{view='home';render()});await sleep(400);
-  const h=await p.evaluate(()=>({text:document.getElementById('experienceDescription').textContent,covers:document.querySelectorAll('#heroFan .art').length,chips:document.querySelector('.ah-chips').offsetHeight>0}));assert(/^With .*Artist/.test(h.text),h.text);assert.equal(h.covers,3);assert(!await p.evaluate(()=>{const b=document.getElementById('ahTools'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))||r.top<innerHeight&&r.left<innerWidth&&b.checkVisibility({opacityProperty:true,visibilityProperty:true})&&!b.closest('#mobileLibraryDrawer')}),'shortcuts wait in the ☰ drawer');await p.click('#cxMenu');await sleep(600);await p.locator('#ahTools').scrollIntoViewIfNeeded();assert(await p.evaluate(()=>{const b=document.getElementById('ahTools'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}),'the drawer holds the quick actions');await p.click('#closeLibraryDrawer');await sleep(500);
+  const h=await p.evaluate(()=>({text:document.querySelector('[data-pl=then]').textContent,covers:document.querySelectorAll('.pl-sleeve:not([data-gone]) .art').length}));assert(/^Then .+/.test(h.text),h.text);assert.equal(h.covers,4);assert(!await p.evaluate(()=>{const b=document.getElementById('ahTools'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))||r.top<innerHeight&&r.left<innerWidth&&b.checkVisibility({opacityProperty:true,visibilityProperty:true})&&!b.closest('#mobileLibraryDrawer')}),'shortcuts wait behind ☰');await p.click('#cxMenu');await sleep(400);assert(await p.evaluate(()=>document.getElementById('quietMore').open&&/Ask.*Start DJ.*Music DNA/s.test(document.getElementById('quietMore').textContent)),'☰ opens the list of everything else');await p.click('#quietMore .close');await sleep(300);
   await p.evaluate(()=>{view='all';render()});assert.equal(await p.evaluate(()=>document.querySelector('.ah-chips').offsetHeight),0,'shortcuts are on Home only');
-  await p.click('#mobileMiniOpen');await sleep(600);
+  await p.click('#mobileMiniOpen');await sleep(600);await p.waitForFunction(()=>[...document.querySelectorAll('#nowArt img')].some(i=>i.complete)).catch(()=>{});await sleep(500); // the real cover first, or it paints over the test colour
   const hue=c=>p.evaluate(async c=>{const v=document.createElement('canvas');v.width=v.height=40;const x=v.getContext('2d');x.fillStyle=c;x.fillRect(0,0,40,40);const i=new Image();document.querySelector('#nowArt').append(i);i.src=v.toDataURL();await i.decode();await new Promise(r=>setTimeout(r,60));i.remove();return ((+document.documentElement.style.getPropertyValue('--tint-h'))%360+360)%360},c);
   assert(Math.abs(await hue('#2040d0')-229)<6);assert(Math.abs(await hue('#20c040')-132)<6);
   const seen=()=>p.evaluate(()=>[...document.querySelectorAll('#right .expanded-actions>button,#right .pk-row>button')].filter(b=>b.offsetHeight).length);assert.equal(await seen(),5);await p.click('#lkMore');assert.equal(await seen(),12);assert(await p.isVisible('#right .expanded-actions [data-karaoke]'),'karaoke is with the tools');assert.equal(await p.getAttribute('#lkMore','aria-expanded'),'true');await p.click('#lkMore');assert.equal(await seen(),5)},
@@ -343,6 +430,14 @@ const tests={
  async 'a list you queue keeps the song Flow had already lined up'(p){
   await p.evaluate(()=>{view='all';render()});await play(p,L(0));const id=await p.evaluate(()=>T.until(()=>{const f=AfterhoursFlow.state().flowPick;return f&&queue.length===1&&queue[0]===f&&f},9000).then(()=>AfterhoursFlow.state().flowPick));
   const want=await p.evaluate(id=>{const o=tracks.filter(t=>t.vault&&t.id!==id&&t.id!==current.id).slice(0,2).map(t=>t.id),l=[o[0],id,o[1]];AfterhoursQueue.set(l);return l},id);await sleep(900);assert.deepEqual(await p.evaluate(()=>queue.slice()),want)},
+ async 'the song Flow lined up is yours once you queue it: it stays, once, and survives a refresh'(p){
+  await p.evaluate(()=>{view='all';render()});const bad=[];
+  for(const how of ['first','add','insert','set']){
+   await p.evaluate(()=>{AfterhoursQueue.set([])});await play(p,L(how==='first'?0:how==='add'?1:how==='insert'?2:3));
+   const id=await p.evaluate(()=>T.until(()=>{const f=AfterhoursFlow.state().flowPick;return f&&queue.length===1&&queue[0]===f&&f},9000).then(()=>AfterhoursFlow.state().flowPick));
+   await p.evaluate(([how,id])=>{how==='insert'?AfterhoursQueue.insert(0,id):AfterhoursQueue[how]([id])},[how,id]);const now=await p.evaluate(()=>get('queue',[]));await sleep(1200);
+   const r=await p.evaluate(id=>({live:queue.filter(x=>x===id).length,saved:get('queue',[]).filter(x=>x===id).length}),id);if(r.live!==1||r.saved!==1||!now.includes(id))bad.push(how+' '+JSON.stringify({...r,atOnce:now.includes(id)}));}
+  assert.deepEqual(bad,[])},
  async 'large: only rows near the screen are drawn, they are the right ones, and opening and scrolling stay quick'(p){
   await rowsWrong(p);await sleep(1500);for(const [w,h] of [[390,844],[1280,860]]){await p.setViewportSize({width:w,height:h});await p.evaluate(()=>{view='home';render();scrollTo(0,0);window.__list=tracks});await sleep(800);
    const r=await p.evaluate(async()=>{const lt=[],po=new PerformanceObserver(l=>l.getEntries().forEach(e=>lt.push(Math.round(e.duration))));po.observe({type:'longtask'});const frame=()=>new Promise(r=>requestAnimationFrame(r)),n=()=>document.querySelectorAll('#rows tr').length,wrong=new Set(),out={},see=()=>{const x=__wrong();if(x)wrong.add(x);out.most=Math.max(out.most||0,n())};
@@ -372,7 +467,7 @@ const tests={
   assert.equal(await p.evaluate(()=>{AfterhoursQueue.set([]);return upcoming(1)[0].id}),await p.evaluate(()=>tracks[7001].id),'the next song follows in the list');
   // select: one, scroll away and back, then all
   // Open the actual accessible selection action on a different visible row; a synthetic touch on the first mounted row may be outside the viewport.
-  const selectId=await p.evaluate(id=>[...document.querySelectorAll('#rows tr[data-id]')].find(r=>{const b=r.getBoundingClientRect();return r.dataset.id!==id&&b.top>100&&b.bottom<innerHeight-120})?.dataset.id,await p.evaluate(()=>tracks[7000].id));assert(selectId,'another row is visible');await p.click('#rows tr[data-id="'+selectId+'"] [data-action=more]');await p.click('#cxSheetActions [data-s=select]');await p.waitForFunction(()=>document.body.classList.contains('cx-selecting'));
+  const selectId=await p.evaluate(id=>[...document.querySelectorAll('#rows tr[data-id]')].find(r=>{const b=r.getBoundingClientRect();return r.dataset.id!==id&&b.top>100&&b.bottom<innerHeight-120})?.dataset.id,await p.evaluate(()=>tracks[7000].id));assert(selectId,'another row is visible');await p.click('#rows tr[data-id="'+selectId+'"] [data-action=more]');await p.click('#trackDialog .qt-rest');await p.click('#cxSheetActions [data-s=select]');await p.waitForFunction(()=>document.body.classList.contains('cx-selecting'));
   assert(await p.evaluate(()=>document.body.classList.contains('cx-selecting')));const base=await p.evaluate(()=>parseInt(document.querySelector('#cxSelBar b').textContent)||0);await toRow(p,7000);await p.click(q);assert(await p.locator(q+'.cx-sel').count());await toRow(p,200);await toRow(p,7000);assert(await p.locator(q+'.cx-sel .cx-tick').count(),'still selected after scrolling away');
   assert.equal(await p.evaluate(()=>parseInt(document.querySelector('#cxSelBar b').textContent)),base+1);await p.click('[data-sel=all]');assert.equal(await p.evaluate(()=>parseInt(document.querySelector('#cxSelBar b').textContent)),12008);await toRow(p,3000);assert.equal(await p.locator('#rows tr[data-id]:not(.cx-sel)').count(),0);await p.click('[data-sel=done]');
   // keyboard: the focused button survives scrolling away, and Tab goes on from there
@@ -426,8 +521,9 @@ const tests={
   await p.evaluate(()=>{view='all';render()});await p.click('#rows tr[data-id] .track');await p.waitForFunction(()=>current?.title!=='Long 04'&&audio.currentTime>.3);
   await p.evaluate(()=>{view='home';render();scrollTo(0,0)});assert.match(await p.textContent('.jb-card'),/Evening.*Playlist · Long 04/);
   await p.click('[data-jb-play="pl:jb1"]');await p.waitForFunction(()=>current?.title==='Long 04'&&audio.currentTime>.3,null,{timeout:8000});await p.evaluate(()=>next());await p.waitForFunction(()=>current?.title==='Long 06',null,{timeout:8000});
-  await p.evaluate(()=>{playlists.splice(playlists.findIndex(x=>x.id==='jb1'),1);AfterhoursConnect.setContext('all',tracks.map(t=>t.id));render()});assert.equal(await p.evaluate(()=>document.querySelectorAll('.jb-card').length),0,'a deleted playlist leaves Home')},
+  await p.evaluate(()=>{playlists.splice(playlists.findIndex(x=>x.id==='jb1'),1);AfterhoursConnect.setContext('all',tracks.map(t=>t.id));render()});assert.equal(await p.evaluate(()=>document.querySelectorAll('[data-jb="pl:jb1"]').length),0,'a deleted playlist leaves Home')},
  async 'filters: the list you see is the list that plays, and saved songs are marked'(p){
+  await p.evaluate(()=>{AfterhoursQuiet.short=0}); // filters on a list as short as this one too
   await p.evaluate(()=>{for(const n of ['Long 03','Long 07'])favorites.add(T.byTitle(n).id);playlists.push({id:'fi1',name:'Mixed',ids:['Long 01','Long 03','Long 05','Long 07'].map(n=>T.byTitle(n).id)});settings.shuffle=false;settings.autoNext=true;view='pl:fi1';render()});
   const titles=()=>p.evaluate(()=>[...document.querySelectorAll('#rows tr[data-id] b')].map(b=>b.textContent));assert.equal((await titles()).length,4);
   await p.click('[data-fi=loved]');assert.deepEqual(await titles(),['Long 03','Long 07']);assert.equal(await p.getAttribute('[data-fi=loved]','aria-pressed'),'true');
@@ -443,10 +539,10 @@ const tests={
   assert.match(await show(true),/^Protected: .* In use altogether: [\d.]+ [MG]B\.$/);assert.match(await show(false),/^Not protected: .*Home Screen/)},
  async 'large library of 12,000 songs opens and plays'(p){assert.equal(await p.evaluate(()=>tracks.filter(t=>t.vault).length),12003);const ms=await p.evaluate(()=>{const t=performance.now();for(let i=0;i<20;i++)upcoming(3);return (performance.now()-t)/20});assert(ms<50,'queue planning '+ms);await play(p,L(1));assert(await moving(p));},
  async 'diagnostics, crossfade setting and Keep offline are usable'(p){
-  await play(p,L(0));await p.evaluate(()=>{const x=T.byTitle('Long 01');chosen=x;trackDialog.showModal()});await p.waitForSelector('[data-dg-off]');assert.match(await p.textContent('[data-dg-off]'),/Keep offline/);await p.click('[data-dg-off]');await p.evaluate(()=>T.until(()=>AfterhoursPrefetch.offlineState(T.byTitle('Long 01'))==='saved'));await p.waitForFunction(()=>/Offline/.test(document.querySelector('[data-dg-off]').textContent),null,{timeout:3000});await p.evaluate(()=>trackDialog.close());
+  await play(p,L(0));await p.evaluate(()=>{const x=T.byTitle('Long 01');chosen=x;trackDialog.showModal()});await p.click('#trackDialog .qt-rest');await p.waitForSelector('[data-dg-off]');assert.match(await p.textContent('[data-dg-off]'),/Keep offline/);await p.click('[data-dg-off]');await p.evaluate(()=>T.until(()=>AfterhoursPrefetch.offlineState(T.byTitle('Long 01'))==='saved'));await p.waitForFunction(()=>/Offline/.test(document.querySelector('[data-dg-off]').textContent),null,{timeout:3000});await p.evaluate(()=>trackDialog.close());
   await p.evaluate(()=>AfterhoursDiag.open());const t=await p.textContent('#diagBody');assert.match(t,/Long 00/);assert.match(t,/Time to first audio/);assert(!/undefined|NaN/.test(t),t);
   for(const [w,h,n] of [[1280,860,'desktop'],[375,812,'phone']]){await p.setViewportSize({width:w,height:h});await sleep(200);const o=await p.evaluate(()=>[diagDialog.scrollWidth,diagDialog.clientWidth]);assert(o[0]<=o[1]+1,'sideways scroll '+o);if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/diag-'+n+'.png'});}
-  await p.evaluate(()=>{diagDialog.close();document.getElementById('settings').showModal();dgSettings.scrollIntoView()});await sleep(200);if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/settings.png'});},
+  await p.evaluate(()=>{diagDialog.close();document.getElementById('settings').showModal();setTimeout(()=>{document.querySelector('.qt-part[data-name=Playback]').open=true;dgSettings.scrollIntoView()},100)});await sleep(200);if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/settings.png'});},
  async 'lyric timing moves every view without seeking or pausing, and is remembered per song'(p){
   await p.setViewportSize({width:390,height:780});
   await p.evaluate(()=>{T.byTitle('Long 00').lyrics=['First','Second','Third','Fourth','Fifth','Sixth'].map((w,i)=>'[00:'+String(5+i*8).padStart(2,'0')+'.00]'+w+' line').join('\n')});
@@ -482,7 +578,7 @@ const tests={
   const b2=await launch(rig);try{await serve(b2.ctx);const q=await open(b2.ctx,rig);await nudge(q);await q.waitForFunction(()=>AfterhoursLyrics.offset()===.25&&lyricLines[0].time===5.25,null,{timeout:12000});assert.deepEqual(q.errors,[])}finally{await b2.close()}},
  async 'pins: a playlist, album and artist on Home, reordered, played, kept after reload'(p){
   await p.setViewportSize({width:390,height:780});await p.evaluate(()=>{playlists.push({id:'pn1',name:'Late <b>drive</b>',ids:['Long 03','Long 05','Long 07'].map(n=>T.byTitle(n).id)});persist();settings.shuffle=false;settings.autoNext=true});
-  for(const v of ['pl:pn1','album:Album 1','artist:Artist 2']){await p.evaluate(v=>{view=v;render()},v);await p.click('#cxHeader [data-pin]');assert.equal(await p.getAttribute('#cxHeader [data-pin]','aria-pressed'),'true')}
+  for(const v of ['pl:pn1','album:Album 1','artist:Artist 2']){await p.evaluate(v=>{view=v;render()},v);await p.click('#cxHeader [data-cx=head-more]');await p.click('#cxHeader [data-pin]');assert.equal(await p.getAttribute('#cxHeader [data-pin]','aria-pressed'),'true')}
   if(process.env.SHOTS){await sleep(400);await p.screenshot({path:process.env.SHOTS+'/pin-artist-page.png'})}
   const names=()=>p.evaluate(()=>[...document.querySelectorAll('.pin-card b')].map(b=>b.textContent));await p.evaluate(()=>{view='home';render();scrollTo(0,0)});assert.deepEqual(await names(),['Late <b>drive</b>','Album 1','Artist 2']);
   if(process.env.SHOTS){await sleep(3500);await p.screenshot({path:process.env.SHOTS+'/pins.png'})}
@@ -495,7 +591,7 @@ const tests={
   await p.evaluate(()=>{playlists.splice(playlists.findIndex(x=>x.id==='pn1'),1);persist();render()});assert.deepEqual(await names(),['Artist 2','Album 1'],'a deleted playlist vanishes')},
  async 'rest: a resting song is never picked for you, still plays by hand, and wakes'(p){
   await p.setViewportSize({width:390,height:780});await p.evaluate(()=>{view='all';render();settings.shuffle=true;settings.autoNext=true});
-  await p.evaluate(()=>{chosen=T.byTitle('Long 02');trackDialog.showModal()});await p.waitForSelector('#trackDialog [data-rest]');if(process.env.SHOTS){await sleep(300);await p.screenshot({path:process.env.SHOTS+'/rest-menu.png'})}
+  await p.evaluate(()=>{chosen=T.byTitle('Long 02');trackDialog.showModal()});await p.click('#trackDialog .qt-rest');await p.waitForSelector('#trackDialog [data-rest]');if(process.env.SHOTS){await sleep(300);await p.screenshot({path:process.env.SHOTS+'/rest-menu.png'})}
   await p.click('#trackDialog [data-rest]');assert.equal(await p.evaluate(()=>AfterhoursRest.resting(T.byTitle('Long 02').id)),true);
   const picked=await p.evaluate(async()=>{const ids=['Long 01','Long 02','Long 03'].map(n=>T.byTitle(n).id);playlists.push({id:'rs1',name:'Three',ids});view='pl:rs1';render();AfterhoursConnect.setContext('pl:rs1',ids);await playTrack(T.byTitle('Long 01'));await T.until(()=>current?.title==='Long 01');const seen=new Set();for(let i=0;i<25;i++){recent.length=0;queue.length&&AfterhoursQueue.set([]);for(const t of upcoming(3))seen.add(t.title);next();seen.add(trackBy(anchorId()).title);await new Promise(r=>setTimeout(r,30))}return [...seen]});
   assert(!picked.includes('Long 02'),'shuffle picked '+picked);
@@ -505,7 +601,7 @@ const tests={
   await p.click('#restDialog [data-rest]');assert.match(await p.textContent('#restDialog'),/Nothing is resting/);assert.equal(await p.evaluate(()=>AfterhoursRest.resting(T.byTitle('Long 02').id)),false);
   // rest all but three: the DJ, Flow and a vibe plan can only offer those
   const r=await p.evaluate(async()=>{restDialog.close();const open=['Long 00','Long 04','Long 05','Long 06'];settings.shuffle=false;AfterhoursQueue.set([]);for(const t of AfterhoursTasteAdapter.library())if(!open.includes(t.title)){const b=document.createElement('button');b.dataset.rest=t.id;document.body.append(b);b.click();b.remove()}
-   view='all';render();const x=T.byTitle('Long 00');AfterhoursConnect.setContext('all',tracks.map(t=>t.id));await playTrack(x);await T.until(()=>current?.id===x.id);AfterhoursFlow.refresh();await new Promise(r=>setTimeout(r,500));const flow=AfterhoursFlow.doors().map(d=>d.x.t.title),vibe=AfterhoursOracle.preview('chill',8).map(t=>t.title);AfterhoursQueue.set([]);AfterhoursDJ.start('anything');await new Promise(r=>setTimeout(r,500));const dj=AfterhoursDJ.state().plan.map(x=>x.title);AfterhoursDJ.stop();return {flow,vibe,dj}});
+   view='all';render();const x=T.byTitle('Long 00');AfterhoursConnect.setContext('all',tracks.map(t=>t.id));await playTrack(x);await T.until(()=>current?.id===x.id);AfterhoursFlow.refresh();await new Promise(r=>setTimeout(r,500));await T.until(()=>AfterhoursFlow.doors().length,9000);const flow=AfterhoursFlow.doors().map(d=>d.x.t.title),vibe=AfterhoursOracle.preview('chill',8).map(t=>t.title);AfterhoursQueue.set([]);AfterhoursDJ.start('anything');await new Promise(r=>setTimeout(r,500));const dj=AfterhoursDJ.state().plan.map(x=>x.title);AfterhoursDJ.stop();return {flow,vibe,dj}});
   for(const [k,v] of Object.entries(r))assert(v.length&&v.every(t=>['Long 04','Long 05','Long 06'].includes(t)),k+' offered '+v)},
  async 'artist page: your top songs, only once you have played some'(p){
   await p.setViewportSize({width:390,height:780});await p.evaluate(()=>{settings.shuffle=false;settings.autoNext=true;view='artist:Artist 1';render()});assert(!await p.isVisible('.top-songs'),'hidden with no history');
@@ -589,4 +685,5 @@ const timed=todo.filter(([name])=>name.startsWith('gapless:')||name.startsWith('
 const rest=todo.filter(test=>!timed.includes(test));
 // Measure sub-second audio transitions in isolation, rather than against the CPU load of another browser.
 await lane(timed);
-const lanes=process.env.CI?2:4;await Promise.all(Array.from({length:lanes},()=>lane(rest)));console.log(bad?bad+' failed':total+' end-to-end checks passed');process.exit(bad?1:0);
+const lanes=+process.env.LANES||(process.env.CI?2:4); // LANES=1: one browser at a time, for a small computer
+await Promise.all(Array.from({length:lanes},()=>lane(rest)));console.log(bad?bad+' failed':total+' end-to-end checks passed');process.exit(bad?1:0);

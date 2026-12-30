@@ -1,7 +1,7 @@
 <!-- Generated from backlog.json by scripts/docs.mjs. Do not edit here. -->
 # Bug tracker
 
-Updated 2026-12-27. 25 fixed, 1 open. “Fixed” means fixed on this branch; nothing is deployed until it is pushed.
+Updated 2026-12-30. 28 fixed, 1 open. “Fixed” means fixed on this branch; nothing is deployed until it is pushed.
 
 | ID | Priority | Status | Problem | Commit |
 |---|---|---|---|---|
@@ -18,7 +18,10 @@ Updated 2026-12-27. 25 fixed, 1 open. “Fixed” means fixed on this branch; no
 | AH-B11 | P2 | done | Player and close buttons were read out as symbols | 2521970 |
 | AH-B12 | P1 | done | No content security policy | 2521970 |
 | AH-B13 | P2 | done | Accented text could be corrupted on its way to the importer | 2521970 |
-| AH-B14 | P2 | open | Clock can run ahead when the sound stalls | – |
+| AH-B14 | P2 | done | Clock can run ahead when the sound stalls | – |
+| AH-B27 | P1 | done | Safari says offline when it is not, and songs are refused | – |
+| AH-B28 | P1 | done | A song you queued can be missing from Up next after a refresh | – |
+| AH-B29 | P2 | in progress | Short silence between songs on a slow computer | – |
 | AH-B15 | P0 | done | A broken stream left the song waiting for ever | – |
 | AH-B16 | P0 | done | Seeking in a streaming song left the phone working for ever | – |
 | AH-B17 | P3 | done | Now Playing slider and buttons sat inside the title’s edges | – |
@@ -190,14 +193,50 @@ Updated 2026-12-27. 25 fixed, 1 open. “Fixed” means fixed on this branch; no
 
 ## AH-B14 Clock can run ahead when the sound stalls
 
-- **Severity:** P2 · **Component:** iOS media player · **Status:** open
+- **Severity:** P2 · **Component:** iOS media player · **Status:** done
 - **Reproduce:** Overload the Mac while the simulator plays
 - **Expected:** Clock and sound stop together
 - **Actual:** Once in 22 min: sound stopped at 47.3 s, clock ran to 49.9 s, then returned. Heard as a gap, not a repeat
 - **Root cause:** Overload of the simulator is the likely cause, not proven. A page without any Afterhours code gave the same short repeats (0.45, 1.05 and 2.17 s in 10 minutes) under the same load. On a calmer Mac that page stayed exact for over an hour and then through 560 seeks, pauses and plain readings
-- **Evidence:** soaks of 26 December, tests/e2e/bare.ios.mjs with QUIET and with REPEATS. Since abd50b2 the soak counts only time when the Mac had room to play sound (tests/lib/spare.cjs); no clean two-hour run yet.
-- **Fix:** None. A new two-hour soak on a quiet Mac decides it; REPEATS=10 bare.ios.mjs is the control
+- **Evidence:** soaks of 26 December, tests/e2e/bare.ios.mjs with QUIET and with REPEATS. Since abd50b2 the soak counts only time when the Mac had room to play sound (tests/lib/spare.cjs); no clean two-hour run yet.; soak of 29 December: 120 counted minutes, 532 readings, 139 songs, 0 repeats, 0 out of step, 0 stuck, largest gap 0.26 s, 57 readings left out because the Mac was busy. Its first hour was untouched, the second full of seeks, pauses, skips and hiding
+- **Fix:** No app change. The two-hour test of 29 December (d901eac, iPhone 18 Pro simulator, quiet Mac) decided it
 - **Regression test:** continuity.ios.mjs (SOAK)
+- **Verified:** simulator-tested
+
+## AH-B27 Safari says offline when it is not, and songs are refused
+
+- **Severity:** P1 · **Component:** Connection · **Status:** done
+- **Reproduce:** Drop the connection, bring it back, open the app: Safari can go on reporting offline
+- **Expected:** A song that can be reached plays
+- **Actual:** "Unable to play this file" for every song that is not saved
+- **Root cause:** blocked() in playback.js, and the downloads, trusted navigator.onLine without testing it
+- **Evidence:** The browser check fails on d901eac and passes with network.js. Real iPhone: physical device required
+- **Fix:** network.js owns the answer: when Safari says offline, a tiny uncached request that the service worker never answers decides; asked again every 10 s while that lasts
+- **Regression test:** tests/network.test.cjs; playback.e2e.mjs "Safari says offline"
+- **Verified:** automated-tested
+
+## AH-B28 A song you queued can be missing from Up next after a refresh
+
+- **Severity:** P1 · **Component:** Queue · **Status:** done
+- **Reproduce:** Flow lines up a song; set a list that contains it (Ask, memory replay, a mix); refresh
+- **Expected:** The whole list is back
+- **Actual:** That song is gone
+- **Root cause:** persist() in app.js left out Flow's own pick without asking AfterhoursQueue.yours()
+- **Evidence:** The check fails for set() before the change and passes after it. First seen as a rare failure of "refresh keeps queue"
+- **Fix:** persist() keeps every song that is yours
+- **Regression test:** playback.e2e.mjs "the song Flow lined up"
+- **Verified:** automated-tested
+
+## AH-B29 Short silence between songs on a slow computer
+
+- **Severity:** P2 · **Component:** Desktop playback · **Status:** in progress
+- **Reproduce:** The gapless check with Emulation.setCPUThrottlingRate 6; at random on GitHub
+- **Expected:** No gap to hear
+- **Actual:** 270 to 480 ms of silence
+- **Root cause:** The next player is started 45 ms before the end. On a slow processor the browser needs several hundred ms to start it. The profile shows no single long task; sleeves.js and sonic.js keep working all the time
+- **Evidence:** Silence between songs, 4x slower processor: 0-80 ms; 6x: 95-210 ms (was 240-340, first change 460-680); normal speed 0-20 ms. The next song starts as early as this device needs, measured at each change and kept, at most 0.35 s; if it starts sooner than expected the old song fades out, so both sound for under 0.2 s. Flow works in slices (flow.js) and the journal redraws once (studio.js): with 12,000 songs the longest task at a change went from 0.9 s to 0.15 s at 4x
+- **Fix:** Idea: start earlier by as much as the last starts really took, silent until the change; and rest the cover and wave drawing around a change
+- **Regression test:** the gapless check, also slowed
 - **Verified:** open
 
 ## AH-B15 A broken stream left the song waiting for ever

@@ -5,20 +5,22 @@ Updated 29 December 2026. Everything is on `main`: the playback fixes, the playe
 ## State
 
 - The owner approved commit, push and deploy at every checkpoint.
-- AH-B14 (P2) stays open: no clean two-hour run yet. The soak counts only time when the Mac had room to play sound. Nothing tested on a real iPhone.
+- AH-B14 is closed: a clean two-hour run on 29 December. The long test now also fails on any jump it did not make itself. Nothing tested on a real iPhone.
+- `network.js` decides whether there is a connection. Never read `navigator.onLine` directly: Safari can be wrong.
 - Branch `agent/claude/new-music`, on top of `387b369`: Trending, podcasts, albums as folder or zip (`outside.js`, `trending.js`, `podcasts.js`). Automated-tested; on an iPhone: physical device required.
 - Branch `agent/claude/fifty-repos`, on top of it: the app and importer know 50 private song repos (`OVERFLOW` in `ops-lite/publisher.mjs`, `allowedRepos` in `vault.js`; a test keeps them equal). The importer opens only the repos that hold songs plus the next with room.
 - **29 of the 50 repos exist** (`afterhours-stream` to `-27`, `afterhours-media`, `-2`). GitHub blocked repo creation twice on 27 December 2026, each time after 10; 5 on 29 December went through. Make `-28` to `-48` on later days, no more than 5 a day, private, with a README so `main` exists. The code works without them.
 - Before songs go past `afterhours-stream-2`: give both GitHub tokens access to the new repos. The app and the importer are released, and `GITHUB_OVERFLOW_REPOS` is not set on Render. The new importer has read the vault and downloaded, but has not published a song yet: check the first one.
 - `node scripts/vault-backup.mjs` copies every encrypted file to `~/Afterhours-Vault-Backup`; `--check` re-reads them all. R2 was considered and turned down by the owner: storage must stay free.
 
+- Discovery (AH-R34): `taste-engine.js` is the one taste for the Discovery Radar and Trending. The Worker's `/v1/related` also returns `similar` artists from ListenBrainz; its popularity address has a bot check, so do not use it. Flow, DJ and the mixes still rank in their own way (AH-R21).
+- 30 December 2026: a song you own has “Get another” in search and “Get another version” in its menu (`findall.js`). Such a request carries `another: true`, and only its request number says it has arrived, never its name. Trending and its Home shelf have a download button for chart songs. Automated-tested; no real Soulseek download was made in the tests.
+- 30 December 2026: “Search Soulseek” stands above every search, also for songs you own (`findall.js`). It asks the importer (`POST /v1/search`, `searchSoulseek` in `ops-render/pilot.mjs`) for the typed words; peers are counted, never named, and nothing is downloaded until you tap Get. It needs the importer from this commit or later. Automated-tested with mocks; no real Soulseek search was made in the tests.
+
 ## Next
 
-1. Finish the iPhone simulator check of the redesign, then the 12 checks.
-2. Bring karaoke into this branch.
-3. All checks on a quiet Mac, including the reorder check and “large: only rows near the screen”, which can fail under load.
-4. A new two-hour soak with nothing else running.
-5. The best open ideas in [IDEAS.md](IDEAS.md); AH-R09 smaller, faster start.
+1. AH-B29: silence between songs on a slow computer; GitHub's gapless check fails at random because of it. Do not loosen the check.
+2. The best open ideas in [IDEAS.md](IDEAS.md); AH-R09 smaller, faster start.
 
 ## Waiting for the owner
 
