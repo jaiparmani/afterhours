@@ -88,3 +88,10 @@ body button.vx-open {
 #vxRoom .vx-grid [data-play] {width:100%;display:block;padding:0}
 #vxRoom .vx-grid .art {width:100%;height:auto;aspect-ratio:1;margin-bottom:10px;box-shadow:2px 0 #fff4,4px 0 #100d0d,5px 0 #fff2}
 #vxRoom .vx-grid [data-action-vx] {width:100%;text-align:left;padding:0}
+
+/* Let count and Crate share a second line when the title needs the full width. */
+#libraryListing > .section-head {flex-wrap:wrap;row-gap:0}
+#libraryListing #listTitle {min-width:0;overflow-wrap:anywhere}
+@media(max-width:360px) {
+  #libraryListing #listTitle {flex-basis:100%}
+}
