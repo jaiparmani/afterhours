@@ -92,4 +92,3 @@
   D.readyState === 'loading' ? D.addEventListener('DOMContentLoaded', start) : setTimeout(start, 0);
   W.AfterhoursDiag = Object.freeze({ open, snapshot });
 })();
-

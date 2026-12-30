@@ -204,6 +204,13 @@
     };
     parent.append(button);
   }
-  entry($('listTitle').parentElement, true);
+  const library = $('listTitle').parentElement;
+  entry(library, true);
+  // Album, artist and playlist headers replace the standard library heading.
+  $('libraryListing').addEventListener('click', e => {
+    if (e.target.closest('[data-open-crate]')) library.querySelector('.vx-open').click();
+  });
+  const desktop = $('right').querySelector('.experience-now-head');
+  if (desktop) entry(desktop, false);
   entry($('right').querySelector('.right-title'), false);
 })();

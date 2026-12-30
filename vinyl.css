@@ -95,3 +95,4 @@ body button.vx-open {
 @media(max-width:360px) {
   #libraryListing #listTitle {flex-basis:100%}
 }
+@media(max-width:720px){#right .experience-now-head .vx-open{display:none!important}}
