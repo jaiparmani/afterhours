@@ -226,3 +226,7 @@ Quick Play supports arrow keys and Enter, adapts to the phone keyboard and cance
 - **Living artwork:** only the current visible cover follows live signal or already measured tempo, including restrained mobile motion; Calm, reduced motion, data saver and background/pause stop motion. Unknown, non-live tracks remain still.
 - **Private smart search and Musical Time Machine:** compound local search, explicit date ranges, recorded listening-hour filters and evidence-based mixes. Pick dates for personal eras rather than inventing a history; unavailable or unverifiable recordings are excluded. Use Ask, Oracle, the normal search box, or Time Warp → Choose dates.
 - **Apple Watch (P0):** optional native iPhone host plus paired WatchConnectivity remote. See [Apple companion setup](apple/README.md), limitations and required physical-device validation. The optional native companion is separate from the web-only Apple Watch controls above.
+
+### Vinyl and Crate
+
+Open **Vinyl** from Now Playing or **Crate** beside the library count. Turn the record to preview a position and release to seek. One revolution spans the track. The slider also supports keyboard seeking. Crate shows playable covers from the current search, playlist or filtered collection. Tap a sleeve to play, or use **Play next** to keep the current song going. **Up next** lists queued tracks and supports removal and undo. All controls use the existing player and queue.
