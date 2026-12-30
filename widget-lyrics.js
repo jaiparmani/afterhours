@@ -24,8 +24,8 @@
   function sync() {
     const ms = navigator.mediaSession, md = ms.metadata, c = cur();
     if (!md || !c || md.title !== (c.title || 'Afterhours')) return; // no song, or another song is loading
-    if (window.AfterhoursSkip?.loading?.()) return;
-    const L = on() ? lines().filter(l => l && Number.isFinite(l.time)) : [];
+    if (window.AfterhoursSkip?.loading?.() || window.AfterhoursOutside?.on?.()) return;
+    const L = on() && !window.AfterhoursDevices?.watchMode?.() ? lines().filter(l => l && Number.isFinite(l.time)) : [];
     const line = L.length ? lineAt(L, a.currentTime) : null;
     const want = line ? '♪ ' + line : (c.artist || '');
     if (md.artist === want) { shown = want; return; }
@@ -39,7 +39,7 @@
   function injectSettings() {
     const st = document.getElementById('settings'); if (!st || st.querySelector('#widgetLyricsRow')) return;
     const w = document.createElement('div'); w.id = 'widgetLyricsRow';
-    w.innerHTML = '<label><input type="checkbox" id="widgetLyrics"> Lyrics on the lock screen</label><p><small>While a song with synced lyrics plays, the lock screen and Control Center show the current line under the song title, in place of the artist.</small></p>';
+    w.innerHTML = '<label><input type="checkbox" id="widgetLyrics"> Lyrics on the lock screen</label><p><small>While a song with synced lyrics plays, the lock screen and Control Center show the current line under the song title, in place of the artist. Apple Watch profile keeps the real artist name.</small></p>';
     const after = st.querySelector('#lyricsSettings'); if (after) after.append(w); else st.append(w);
     const cb = w.querySelector('#widgetLyrics'); cb.checked = on();
     cb.onchange = () => { try { localStorage.setItem(KEY, cb.checked ? '1' : '0'); } catch {} sync(); };

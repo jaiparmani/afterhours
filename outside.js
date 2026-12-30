@@ -34,7 +34,7 @@
  function give() {
   if (!on) return; on = false;
   for (const a of ['play', 'pause', 'stop', 'seekto', 'seekbackward', 'seekforward', 'nexttrack', 'previoustrack']) tell(a, app.get(a) || null);
-  try { if (ms && ms.metadata === card) ms.metadata = before; } catch {} before = card = null; try { renderNow(); } catch {}
+  try { if (ms && ms.metadata === card) ms.metadata = before; } catch {} before = card = null; try { renderNow(); window.AfterhoursDevices?.report?.(); } catch {}
  }
 
  // ---------- playing ----------

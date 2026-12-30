@@ -4,21 +4,30 @@
   const audio = $('audio'), ms = navigator.mediaSession;
   if (!audio) return;
   const silent = () => window.AfterhoursBackground?.state?.().silent;
-  const ready = () => !silent() && Number.isFinite(audio.duration) && audio.duration > 0;
+  const remoteLoading = () => window.AfterhoursSkip?.loading?.();
+  const outside = () => window.AfterhoursOutside?.on?.();
+  const ready = () => !silent() && !remoteLoading() && Number.isFinite(audio.duration) && audio.duration > 0;
+  let lastCommand = null;
+  const note = (action, details = '') => {
+    lastCommand = {action, details, at: Date.now()};
+    const text = 'Received ' + action + (details ? ' · ' + details : '');
+    for (const id of ['hpRemote', 'watchRemote']) if ($(id)) $(id).textContent = text;
+  };
+  const supported = new Set();
   let last = -Infinity;
   function report(force = true) {
-    if (!ms || silent()) return;
+    if (!ms || silent() || remoteLoading() || outside()) return;
     if (!force && performance.now() - last < 1000) return;
     last = performance.now();
     try {
       if (!ready()) {
-        if (!audio.readyState) ms.setPositionState?.();
+        ms.setPositionState?.();
         return;
       }
       ms.playbackState = audio.paused || audio.ended ? 'paused' : 'playing';
       ms.setPositionState?.({
         duration: audio.duration, playbackRate: audio.playbackRate || 1,
-        position: Math.min(audio.duration, Math.max(0, audio.currentTime))
+        position: Math.min(audio.duration, Math.max(0, Number.isFinite(audio.currentTime) ? audio.currentTime : 0))
       });
     } catch {} // Some browsers implement only a subset of Media Session.
   }
@@ -27,11 +36,11 @@
     const target = Math.max(0, Math.min(audio.duration, seconds));
     try {
       window.AfterhoursPlaylog?.asked?.(target);
-      AfterhoursPlayer.seek(target);
-      report();
+      const id = AfterhoursPlayer.state().id;
+      if (id && AfterhoursPlayer.seek(target, { only: id })) report();
     } catch {}
   }
-  for (const event of ['loadedmetadata','durationchange','playing','pause','ratechange','seeked','ended','emptied'])
+  for (const event of ['loadedmetadata','durationchange','playing','pause','ratechange','seeked','ended','emptied','error'])
     audio.addEventListener(event, () => report());
   audio.addEventListener('timeupdate', () => report(false));
   window.addEventListener('pageshow', () => report());
@@ -43,11 +52,21 @@
     skips = prefs?.skips === true;
   } catch {}
   function bind() {
-    const set = (name, handler) => { try { ms?.setActionHandler(name, handler); } catch {} };
-    set('seekto', d => jump(d.seekTime));
+    const set = (name, handler) => {
+      if (!ms?.setActionHandler) return;
+      try { ms.setActionHandler(name, handler); if (handler) supported.add(name); else supported.delete(name); } catch { supported.delete(name); }
+    };
+    for (const action of ['play','pause','stop']) set(action, () => {
+      note(action === 'play' ? 'Play' : action === 'pause' ? 'Pause' : 'Stop');
+      window.AfterhoursSkip?.transport?.(action);
+      if (action === 'play') AfterhoursPlayer.resume(); else AfterhoursPlayer.pause();
+      report();
+    });
+    set('seekto', d => { note('Seek'); if (Number.isFinite(d?.seekTime)) jump(d.seekTime); });
     for (const direction of [-1,1]) {
       set(direction < 0 ? 'seekbackward' : 'seekforward', skips ? d => {
         const offset = Number.isFinite(d?.seekOffset) && d.seekOffset > 0 ? d.seekOffset : step;
+        note(direction < 0 ? 'Jump back' : 'Jump ahead', offset + 's');
         jump(audio.currentTime + direction * offset);
       } : null);
     }
@@ -116,6 +135,11 @@
   panel.id = 'deviceControls';
   panel.innerHTML = `<h3>Devices &amp; playback</h3>
     <p>Use the system player or your headset for playback and track changes. Available buttons depend on your device.</p>
+    <h4>Apple Watch · no installation</h4>
+    <p>Start a song on your iPhone, then open Now Playing on your Watch and select iPhone. Track controls, seeking and the Digital Crown depend on watchOS. A website cannot add custom Watch buttons or identify which remote sent a command.</p>
+    <button type="button" id="watchProfile">Use Apple Watch controls</button>
+    <p id="watchProfileStatus" role="status"></p>
+    <p id="watchRemote" role="status">Try Next, Previous, Play or Pause from your Watch or lock screen. Commands received by Afterhours will appear here.</p>
     <label>Jump length <select id="jumpSeconds" style="background:#222;color:white;padding:8px;border-radius:10px">
     <option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select></label>
     <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap"><button type="button" id="jumpBack"></button><button type="button" id="jumpAhead"></button></div>
@@ -170,7 +194,7 @@
   }
   // Profiles name preferences only. They never infer a Bluetooth identity.
   const gearKey = 'afterhours:headsets:1';
-  const profiles = ['System', 'AirPods Pro 2', 'Bose QC Ultra'];
+  const profiles = ['System', 'AirPods Pro 2', 'Bose QC Ultra', 'Apple Watch'];
   let active = 0, custom = false, saved = {};
   try {
     const data = JSON.parse(localStorage.getItem(gearKey));
@@ -228,6 +252,11 @@
     $('hpAhead').textContent='+'+step+'s';
     $('hpOpen').textContent='Headphone Deck · '+profiles[active];
     paint();bind();
+    $('watchProfileStatus').textContent = profiles[active] === 'Apple Watch'
+      ? 'Apple Watch profile active · real artist name · system track controls by default.'
+      : 'Current profile: ' + profiles[active];
+    $('watchProfile').setAttribute('aria-pressed', String(profiles[active] === 'Apple Watch'));
+    window.AfterhoursWidgetLyrics?.sync?.();
   }
   function loadGear(){
     const prefs=saved[active] || (active===0 ? base : {step:active===1?10:15});
@@ -237,20 +266,22 @@
     refreshGear();
   }
   $('hpProfile').onchange=e=>{active=Number(e.target.value);loadGear();storeGear()};
+  $('watchProfile').onclick=()=>{active=profiles.indexOf('Apple Watch');loadGear();storeGear()};
   $('hpStep').onchange=e=>{step=Number(e.target.value);refreshGear();storeGear()};
   $('hpMap').onchange=e=>{custom=e.target.checked;storeGear()};
   for(const id of ['jumpSeconds','deviceSkips'])$(id).addEventListener('change',()=>{refreshGear();storeGear()});
   loadGear();
-  function remote(action){
+  function remote(action, pending = false){
     const sign=action==='nexttrack'?1:-1;
     const msg=sign>0?'Next':'Previous';
-    $('hpRemote').textContent='Received '+msg+' · '+(custom?(sign>0?'+':'−')+step+'s':'Normal track control');
-    if(!custom)return false;
+    note(msg, custom && !pending ? (sign>0?'+':'−')+step+'s' : 'Track control');
+    if(!custom || pending)return false;
     if(ready())jump(audio.currentTime+sign*step);
     else $('hpRemote').textContent='Wait for the track to load before jumping.';
     return true;
   }
-  window.AfterhoursDevices=Object.freeze({bind,report,remote});
+  window.AfterhoursDevices=Object.freeze({bind,report,remote,watchMode:()=>profiles[active]==='Apple Watch', status:()=>({profile:profiles[active],lastCommand,supported:[...supported]})});
+  window.AfterhoursWidgetLyrics?.sync?.();
   const clock=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
   let pauseAt=null,dragging=false;
   function resetTalk(){

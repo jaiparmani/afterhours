@@ -368,13 +368,13 @@
     clearTimeout(msTimer);
     msTimer = setTimeout(async () => {
       try {
-        if (!('mediaSession' in navigator) || typeof current === 'undefined' || !current) return;
+        if (!('mediaSession' in navigator) || typeof current === 'undefined' || !current || window.AfterhoursOutside?.on?.() || window.AfterhoursSkip?.loading?.()) return;
         const t = current, k = skey(t) + '|' + version(t);
         const md = navigator.mediaSession.metadata;
         if (k === msKey && /^data:/.test(md?.artwork?.[0]?.src || '')) return; // another module reset it to the app icon: paint again
         if (!md || md.title !== (t.title || 'Afterhours')) { if (!retry) syncMS(true); return; }
         const src = await pngDataUrl(t, 512);
-        if (typeof current === 'undefined' || current !== t) return;
+        if (typeof current === 'undefined' || current !== t || navigator.mediaSession.metadata !== md || window.AfterhoursOutside?.on?.() || window.AfterhoursSkip?.loading?.()) return;
         const art = [{ src, sizes: '512x512', type: 'image/png' }];
         try { md.artwork = art; } catch { navigator.mediaSession.metadata = new MediaMetadata({ title: md.title, artist: md.artist, album: md.album, artwork: art }); }
         msKey = k;

@@ -46,6 +46,12 @@ Live audio analysis routes playback through Web Audio. On iPhone this can stop a
 3. Select **Remember this device** if desired. Remembering stores credentials encrypted on this browser/device; it does not sync them between devices. Never share the token or passphrase.
 4. If the site shows partial library access, ensure your token includes both private media repositories, then tap **Check again** or refresh.
 
+### Apple Watch without a native app
+
+Open **Settings → Devices & playback → Use Apple Watch controls**, then start a song on the iPhone. Open the existing Now Playing app or Smart Stack widget on the paired Watch and select the iPhone. No Xcode, native install, or extra account is needed for this mode. The profile keeps the artist name rather than lock-screen lyrics, defaults to track navigation instead of remapped time jumps, and remembers your choice. Standard system commands (play, pause, stop, next, previous, seek, optional time jumps) are handled by Afterhours when the browser delivers them. The settings panel shows the last command received; it cannot identify which device sent it. watchOS chooses the controls displayed and the Digital Crown controls system volume. A website cannot add app-specific favourite or queue buttons to Apple's Watch Now Playing screen.
+
+Repeated remote skips target the latest requested track; the mobile engine uses a prepared authorized audio blob directly rather than opening a second stream after decrypting it. A pending pause is preserved; a failed load returns to the previous logical track rather than remaining indefinitely on a loading title. Browser test results are not physical iPhone/Watch verification.
+
 The app needs internet access for private cloud audio. Listening stats continue locally when the sync server is unavailable and retry later. It is not an offline music subscription and does not store the entire audio catalogue on your device.
 
 ## Storage and security
@@ -219,4 +225,4 @@ Quick Play supports arrow keys and Enter, adapts to the phone keyboard and cance
 - **Adaptive sound:** Settings → Adaptive EQ. On desktop with live analysis enabled, measured spectral balance chooses small attenuation-only shelf cuts. Existing Auto-Level remains independent. iPhone/iPad audio routing is unchanged.
 - **Living artwork:** only the current visible cover follows live signal or already measured tempo, including restrained mobile motion; Calm, reduced motion, data saver and background/pause stop motion. Unknown, non-live tracks remain still.
 - **Private smart search and Musical Time Machine:** compound local search, explicit date ranges, recorded listening-hour filters and evidence-based mixes. Pick dates for personal eras rather than inventing a history; unavailable or unverifiable recordings are excluded. Use Ask, Oracle, the normal search box, or Time Warp → Choose dates.
-- **Apple Watch (P0):** optional native iPhone host plus paired WatchConnectivity remote. See [Apple companion setup](apple/README.md), limitations and required physical-device validation. The normal browser/PWA stays unchanged.
+- **Apple Watch (P0):** optional native iPhone host plus paired WatchConnectivity remote. See [Apple companion setup](apple/README.md), limitations and required physical-device validation. The optional native companion is separate from the web-only Apple Watch controls above.
