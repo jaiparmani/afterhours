@@ -22,7 +22,7 @@
   return px;
  }
  // Pure. The icon for a control's words, by their first sign: "▶ Play" is [play, "▶", " Play"].
- const GLYPHS = { '🎤': 'sing', '▶': 'play', 'Ⅱ': 'pause', '⤨': 'shuffle', '↻': 'again', '＋': 'plus', '−': 'minus', '♡': 'heart', '♥': 'loved', '···': 'more', '⋯': 'more', '≡': 'queue', '❝': 'lyrics', '✳': 'radio', '☾': 'moon', '⤒': 'next-up', '☑': 'select', '✎': 'edit', '⧉': 'copy', '⤓': 'keep', '✓': 'check', '⚑': 'pin', '✦': 'ask', '♪': 'note', '♫': 'note', 'ⓘ': 'info', '✣': 'rules', '✺': 'map', '✚': 'health', '◷': 'clock', '◴': 'clock', '⌂': 'home', '▤': 'library', '▦': 'grid', '⇣': 'get', '↓': 'get', '⇧': 'import', '⚙': 'gear', '◉': 'visual', '◎': 'mic', '▢': 'deck', '♩': 'tempo', '⌖': 'moments', '✕': 'close', '×': 'close', '↶': 'undo', '↕': 'order', '⌫': 'bin', '↑': 'up' };
+ const GLYPHS = { '🎤': 'sing', '⌕': 'find', '▶': 'play', 'Ⅱ': 'pause', '⤨': 'shuffle', '↻': 'again', '＋': 'plus', '−': 'minus', '♡': 'heart', '♥': 'loved', '···': 'more', '⋯': 'more', '≡': 'queue', '❝': 'lyrics', '✳': 'radio', '☾': 'moon', '⤒': 'next-up', '☑': 'select', '✎': 'edit', '⧉': 'copy', '⤓': 'keep', '✓': 'check', '⚑': 'pin', '✦': 'ask', '♪': 'note', '♫': 'note', 'ⓘ': 'info', '✣': 'rules', '✺': 'map', '✚': 'health', '◷': 'clock', '◴': 'clock', '⌂': 'home', '▤': 'library', '▦': 'grid', '⇣': 'get', '↓': 'get', '⇧': 'import', '⚙': 'gear', '◉': 'visual', '◎': 'mic', '▢': 'deck', '♩': 'tempo', '⌖': 'moments', '✕': 'close', '×': 'close', '↶': 'undo', '↕': 'order', '⌫': 'bin', '↑': 'up' };
  function read(text) { const s = String(text).trimStart(), g = Object.keys(GLYPHS).find(k => s.startsWith(k)); if (!g) return null; const sign = String(text).length - s.length + g.length + (s[g.length] === '\uFE0E' ? 1 : 0); return [GLYPHS[g], text.slice(0, sign), text.slice(sign)]; }
  if (typeof module !== 'undefined' && module.exports) module.exports = { settle, spring, dim, lum, read };
  if (typeof window === 'undefined') return;
@@ -33,7 +33,7 @@
 
  // ---------- icons ----------
  const F = ' fill="currentColor" stroke="none"', P = {
-  play: `<path${F} d="M8 5.2v13.6a.9.9 0 0 0 1.4.75l10.2-6.8a.9.9 0 0 0 0-1.5L9.4 4.45A.9.9 0 0 0 8 5.2z"/>`, pause: `<path${F} d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/>`,
+  find: '<circle cx="11" cy="11" r="6"/><path d="m15.5 15.5 4.5 4.5"/>', play: `<path${F} d="M8 5.2v13.6a.9.9 0 0 0 1.4.75l10.2-6.8a.9.9 0 0 0 0-1.5L9.4 4.45A.9.9 0 0 0 8 5.2z"/>`, pause: `<path${F} d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/>`,
   shuffle: '<path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.8 0 3-1.3 4-3M14 9.5C15 8 16 7 17.5 7H21M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/>', again: '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.5v4h-4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', heart: '<path d="M12 19.5S4 14.8 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3c0 5.5-8 10.2-8 10.2z"/>', loved: `<path${F} d="M12 20S3.5 15 3.5 9.2A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.5 2.6C20.5 15 12 20 12 20z"/>`,
   more: `<g${F}><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></g>`, queue: '<path d="M4 6.5h16M4 12h9M4 17.5h9"/><path d="M17 11.5v7l4-3.5z"/>',
@@ -56,7 +56,7 @@
   for (const t of all) { const r = read(t.data); if (!r) continue; const p = t.parentNode; const g = D.createElement('rm-sign'); g.className = 'rm-g'; g.setAttribute('aria-hidden', 'true'); g.textContent = r[1]; t.replaceWith(node(r[0] === 'get' && p.dataset.expFeedback ? 'down' : r[0]), g, r[2]); } // the sign stays, unseen: others compare these words with what they last wrote
   for (const b of box.querySelectorAll('[data-h=delete],[data-s=remove-app]')) if (!b.querySelector('svg')) b.prepend(node('bin'), ' ');
  }
- const drawn = ['#cxHeader', '#trackDialog', '#mobileLibraryDrawer', '.ah-chips', '#experienceLibraryTools', '#right .expanded-actions', '#right .pk-row', '#right .cx-nowacts', '#queuePanel', '#experienceNowFeedback', '#right .experience-now-tools', '#experienceHome', '#cxShelf', '#home .hero', '#studio', '#oneBox', '.cx-selbar', '#lyricsPage .lyr-head'];
+ const drawn = ['#cxHeader', '#trackDialog', '#mobileLibraryDrawer', '.ah-chips', '#experienceLibraryTools', '#right .expanded-actions', '#right .pk-row', '#right .cx-nowacts', '#queuePanel', '#experienceNowFeedback', '#right .experience-now-head', '#right .experience-now-tools', '#experienceHome', '#cxShelf', '#home .hero', '#studio', '#oneBox', '.cx-selbar', '#lyricsPage .lyr-head'];
  const inkwell = new MutationObserver(l => { const seen = new Set(); for (const m of l) { const b = m.target.nodeType === 1 && m.target.isConnected && m.addedNodes.length ? m.target : null; if (b) seen.add(b); } for (const b of seen) attempt(() => draw(b)); });
  function ink() { for (const s of drawn) { const b = D.querySelector(s); if (b && !b._ink) { b._ink = true; attempt(() => draw(b)); inkwell.observe(b, { childList: true, subtree: true }); } } }
 
@@ -69,7 +69,7 @@
   const g = wx.createLinearGradient(0, 34, 0, 72); g.addColorStop(0, '#0b0a0c22'); g.addColorStop(.55, '#0b0a0c99'); g.addColorStop(1, '#0b0a0cee'); wx.fillStyle = g; wx.fillRect(0, 34, 36, 38);
   const d = wx.getImageData(0, 0, 36, 72); dim(d.data, .05); wx.putImageData(d, 0, 0); sheet.style.setProperty('--wall', 'url(' + wall.toDataURL('image/png') + ')');
  }
- $('nowArt')?.addEventListener('load', e => { if (e.target.tagName === 'IMG') attempt(() => light(e.target)); }, true);
+ $('nowArt')?.addEventListener('load', e => { if (e.target.tagName === 'IMG' && !e.target.closest('.sv-out,.sv-under')) attempt(() => light(e.target)); }, true);
  for (const i of $('nowArt')?.querySelectorAll('img') || []) if (i.complete) attempt(() => light(i));
  // A page about one record is lit by that record.
  const tone = (el, img) => { const t = G.AfterhoursLook?.of?.(img); if (t) { el.style.setProperty('--page-h', t.h); el.style.setProperty('--page-s', t.s + '%'); } };
@@ -146,6 +146,9 @@
  // The small player's own line: along it scrubs (devices.js), up from it opens Now Playing. Once it opens, the scrub is called off.
  const line = player?.querySelector('#seek'), off = () => line?.dispatchEvent(new PointerEvent('pointercancel')); let mute = 0;
  for (const n of ['input', 'change']) addEventListener(n, e => { if (e.target === line && (hand?.on || performance.now() < mute)) e.stopImmediatePropagation(); }, true);
+ // Nor does it press what happens to pass under the finger: a quick second tap used to hit the title on its way up, which opened the
+ // album and shut the player again. The way out stays open.
+ let dead = 0; addEventListener('click', e => { if (e.isTrusted && small.matches && sheet?.contains(e.target) && !e.target.closest('#closeRight') && (frame || performance.now() < dead)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
  let hand = null; // the finger: {id, y0, x0, p0, on, last, at, caught, far}
  const busy = el => el.closest?.('#lyricPanel,#queuePanel')?.scrollTop > 0 || el.closest?.('input,textarea,select,.lyric-scroll,[data-no-sheet-drag],.pk-scratch,.pk-scratching,.cx-grip,canvas');
  function press(e, from) {
@@ -173,7 +176,7 @@
   if (hand && !mine(e.changedTouches)) return; const h = hand; hand = null; if (!h?.on) return; mute = performance.now() + 100;
   if (h.still) { if (h.from === 'mini' && h.gone > 50) { $('mobileMiniOpen').click(); if (!isOpen()) $('mobileMiniOpen').onclick(); } else if (h.from === 'sheet' && h.gone < -50) run(0); return; } // Reduce Motion: it follows nothing, and fades when you let go
   if (!geo) return; cancelAnimationFrame(frame); frame = 0; // a drawing still due from the finger would keep run() from starting
-  if (h.caught && !(h.far >= 8)) return run(to); // a tap while it moves changes nothing
+  if (h.caught && !(h.far >= 8)) { dead = performance.now() + 350; return run(to); } // a tap while it moves changes nothing
   v = e.timeStamp - h.at > 90 ? 0 : clamp(h.speed, -6, 6); const target = settle(p, v); if (target !== Math.round(h.p0)) G.AfterhoursIOS?.haptic(); run(target);
  }
  for (const [el, from] of [[player, 'mini'], [sheet, 'sheet']]) if (el) { el.addEventListener('touchstart', e => press(e, from), { passive: true }); el.addEventListener('touchmove', pull, { passive: false }); el.addEventListener('touchend', release); el.addEventListener('touchcancel', release); }

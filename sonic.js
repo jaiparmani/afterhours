@@ -711,4 +711,3 @@
   }
   window.AfterhoursSonic = { exportFeatures, importFeatures, setLibrary, isReal, live, setLive, frame, features, analyzed, all, hue, compat, on, sonicKey, analyze, progress, graph, setInsert, setVocal, setAdaptiveTone, inserted: () => !!(insertNodes || vocalNode) };
 })();
-

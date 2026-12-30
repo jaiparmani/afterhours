@@ -127,7 +127,10 @@
   const reqs = () => { try { return (W.AfterhoursDiscovery?.requests?.() || []).filter(x => x && x.licenseConfirmed !== false); } catch { return []; } };
   const allRows = () => { let a = [], b = []; try { a = tracks || []; } catch {} try { b = requestedRows || []; } catch {} return a.concat(b); };
   const isPlayable = t => { try { return playable(t); } catch { return !!(t?.src || t?.blob || t?.vault) && !t.missing; } };
-  const inLibrary = t => { const k = keyOf(t); return allRows().find(x => isPlayable(x) && keyOf(x) === k) || null; };
+  // Another version of a song you own has the same name as the one you have: only its request number tells them apart.
+  const numberOf = x => { const n = sentMap()[x.id]?.number; if (n) return Number(n); try { return Number(AfterhoursVault.getRequests().find(r => r.discovery?.id === x.id)?.number) || 0; } catch { return 0; } };
+  const markOf = x => x.another ? x.id : keyOf(x);
+  const inLibrary = t => { if (t.another) { const n = numberOf(t); return n && allRows().find(x => isPlayable(x) && Number(x.vault?.requestNumber) === n) || null; } const k = keyOf(t); return allRows().find(x => isPlayable(x) && keyOf(x) === k) || null; };
   let pipe = null, pipeAt = 0, lastVault = 0, tick = null, highlight = null;
   // The always-on Mac pipeline was retired (Dec 2026); acquisition now runs on demand on Render.
   // A Mac heartbeat older than this is treated as "retired", not as "Soulseek disconnected".
@@ -205,6 +208,8 @@
     // /v1/warm starts the Soulseek login; on an older importer it 404s, but the request still wakes Render.
     cloudPost('/v1/warm').catch(() => {});
   }
+  // One look at a free-text Soulseek search: the first starts it, the next ones read what it has found so far.
+  const soulseek = text => cloudPost('/v1/search', { text });
   const cloudState = () => ({ connected: !!importerKey(), cloud, error: cloudErr, sent: sentMap(), reqId });
   const PHASE_STEP = p => /publish|encrypt|reserv|verif|check/.test(p) ? 3 : /search|soulseek|transfer|download|candidate|client/i.test(p) ? 2 : 1;
   async function refresh(force) {
@@ -265,7 +270,7 @@
 <div class="trk-top"><h2>Your <span>requests</span></h2><button class="trk-btn" data-trk-refresh>↻ Refresh</button><button class="trk-x" aria-label="Close">✕</button></div>
 <div class="trk-live" aria-live="polite">${live}</div>
 <form class="trk-live trk-yt" data-trk-yt><span style="font-size:18px">◉</span><b>Inhale from YouTube</b><span class="muted">· paste a video link and we fetch that song in full quality</span><div class="trk-key"><input type="url" inputmode="url" placeholder="https://youtu.be/…" aria-label="YouTube link"><button class="trk-btn go">Inhale</button></div></form>
-${notifState === 'default' ? '<div class="trk-notif"><span>🔔 Get a notification the moment a song lands in your library.</span><button class="trk-btn go" data-trk-notify>Turn on</button></div>' : notifState === 'denied' ? '<div class="trk-notif"><span>Notifications are blocked for this site — you will still see an in-app banner. Enable them in browser settings to get alerts.</span></div>' : ''}
+${notifState === 'default' ? '<div class="trk-notif"><span>Get a notification the moment a song lands in your library.</span><button class="trk-btn go" data-trk-notify>Turn on</button></div>' : notifState === 'denied' ? '<div class="trk-notif"><span>Notifications are blocked for this site — you will still see an in-app banner. Enable them in browser settings to get alerts.</span></div>' : ''}
 <div class="trk-pipe">${stat(pending.length, 'waiting for you')}${stat(arrived.length, 'arrived')}${stat(cloud ? (cloud.queue?.length || 0) : null, 'queued in cloud')}${stat(cloud ? (cloud.busy ? 1 : 0) : null, 'downloading now')}${stat(cloud?.catalogue?.tracks, 'songs in cloud')}</div>
 <div class="trk-h">In progress · ${pending.length}</div>
 ${pending.length ? pending.map(x => {
@@ -275,8 +280,8 @@ ${pending.length ? pending.map(x => {
       return `<div class="trk-card${isNew ? ' new' : ''}"><div class="row"><div><strong>${E(x.title)}</strong><small>${E(x.artist)}${x.album ? ' · ' + E(x.album) : ''}${x.duration ? ' · ' + (typeof fmt === 'function' ? fmt(x.duration) : Math.round(x.duration) + 's') : ''}</small></div><div class="trk-time">⏱ <span data-since="${x.updatedAt || ''}">${ago(since)}</span><small>since requested</small></div></div>${stepsHTML(st.i, false)}<div class="trk-bar${st.scan ? ' scan' : ''}"><span style="width:${(st.i / (STEPS.length - 1)) * 100}%"></span></div><div class="trk-note">${E(st.note)}${st.retry ? ` <button class="trk-btn" data-trk-retry="${E(reqId(x))}">↻ Try again</button>` : ''}</div></div>`;
     }).join('') : '<div class="trk-empty">Nothing in flight. Search for any song — if it’s not in your library, tap <b>Get</b> and it will show up here.</div>'}
 ${arrived.length ? `<div class="trk-h">Arrived · ${arrived.length}</div>` + arrived.slice(0, 30).map(x => {
-      const at = arrivals[keyOf(x)], took = at && x.updatedAt ? at - x.updatedAt : NaN;
-      return `<div class="trk-card"><div class="row"><div><strong>${E(x.title)}</strong><small>${E(x.artist)}${x.album ? ' · ' + E(x.album) : ''}</small></div><div class="trk-time">${Number.isFinite(took) ? '✓ took ' + ago(took) : '✓ in library'}<small>${at ? 'landed ' + ago(now - at) + ' ago' : ''}</small></div></div>${stepsHTML(4, true)}<div class="trk-note"><button class="trk-btn go" data-trk-play="${E(keyOf(x))}">▶ Play</button></div></div>`;
+      const at = arrivals[markOf(x)], took = at && x.updatedAt ? at - x.updatedAt : NaN;
+      return `<div class="trk-card"><div class="row"><div><strong>${E(x.title)}</strong><small>${E(x.artist)}${x.album ? ' · ' + E(x.album) : ''}</small></div><div class="trk-time">${Number.isFinite(took) ? '✓ took ' + ago(took) : '✓ in library'}<small>${at ? 'landed ' + ago(now - at) + ' ago' : ''}</small></div></div>${stepsHTML(4, true)}<div class="trk-note"><button class="trk-btn go" data-trk-play="${E(reqId(x))}">▶ Play</button></div></div>`;
     }).join('') : ''}
 <p class="trk-foot">Requests go straight to your cloud importer, which downloads them one after another (no daily limit) and publishes each to your encrypted vault. The pipeline only shares counts (never titles or peers) for privacy, so the active stage is pipeline-wide. “In your library” is confirmed per song from your encrypted vault. This page refreshes itself every 15 seconds.</p>`;
   }
@@ -294,7 +299,7 @@ ${arrived.length ? `<div class="trk-h">Arrived · ${arrived.length}</div>` + arr
         const rt = e.target.closest('[data-trk-retry]');
         if (rt) { rt.textContent = 'Sending…'; await retry(rt.dataset.trkRetry); paint(); return; }
         const p = e.target.closest('[data-trk-play]');
-        if (p) { const t = reqs().map(inLibrary).find(t => t && keyOf(t) === p.dataset.trkPlay); if (t) { try { playTrack(t); } catch {} closeOverlay(); } }
+        if (p) { const x = reqs().find(x => reqId(x) === p.dataset.trkPlay && inLibrary(x)), t = x && inLibrary(x); if (t) { try { playTrack(t); } catch {} closeOverlay(); } }
       });
       wrap.addEventListener('submit', e => {
         const y = e.target.closest('[data-trk-yt]'); if (y) { e.preventDefault(); const v = y.querySelector('input').value.trim(); closeOverlay(); W.AfterhoursInhale?.open?.(v); return; }
@@ -337,8 +342,8 @@ ${arrived.length ? `<div class="trk-h">Arrived · ${arrived.length}</div>` + arr
     doc.body.appendChild(d);
     setTimeout(() => d.remove(), 15000);
   }
-  function arrived(t) {
-    const lib = inLibrary(t) || t, map = lsGet(ARR_KEY, {}), k = keyOf(t);
+  function arrived(t, request = t) {
+    const lib = isPlayable(t) ? t : inLibrary(t) || t, map = lsGet(ARR_KEY, {}), k = markOf(request);
     if (!map[k]) { map[k] = Date.now(); lsSet(ARR_KEY, map); }
     banner(t, lib);
     if (doc.hidden || !doc.hasFocus?.()) systemNotify('🎶 ' + t.title + ' is ready', (t.artist || '') + ' · now in your Afterhours library. Tap to play.', () => { try { playTrack(lib); } catch {} });
@@ -594,5 +599,5 @@ ${arrived.length ? `<div class="trk-h">Arrived · ${arrived.length}</div>` + arr
   }
   if (!mountFeatChip() || !q('#lyricsChip')) { const mo = new MutationObserver(() => { if (q('#lyricsChip') && q('#featuresChip') && q('#lyricsChip').nextElementSibling !== q('#featuresChip')) q('#lyricsChip').after(q('#featuresChip')); if (mountFeatChip() && q('#lyricsChip')) mo.disconnect(); }); mo.observe(doc.body, { childList: true, subtree: true }); setTimeout(() => mo.disconnect(), 15000); }
 
-  W.AfterhoursTracker = { open: openTracker, features: openFeatures, close: closeOverlay, arrived, notify: askNotify, loadHistory: () => loadHist.slice(), kick, warm, retry, cloudState, refreshLibrary: () => refresh(true) };
+  W.AfterhoursTracker = { open: openTracker, features: openFeatures, close: closeOverlay, arrived, inLibrary, notify: askNotify, loadHistory: () => loadHist.slice(), kick, warm, soulseek, retry, cloudState, refreshLibrary: () => refresh(true) };
 })();

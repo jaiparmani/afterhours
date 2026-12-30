@@ -2,6 +2,22 @@
 
 26 and 27 December 2026. Only checks that were really run are listed.
 
+## Two-hour listening test and a false "offline", 29 December
+
+**Two hours, iPhone 18 Pro simulator, `d901eac`: passed.** 120 counted minutes (145 in all), 532 readings, 139 songs: 0 repeats, 0 out of step, 0 stuck, largest gap 0.26 s. 57 readings were left out because the Mac was busy. The first hour was untouched; the second was full of seeks, skips, pauses and hiding. The app's log also held 30 different jumps back, all in the second hour: 23 were "previous" (to 0) and 7 carried the mark that a deliberate seek in a stream leaves (repeated three times to be sure). The test now knows its own seeks and fails on any other jump.
+
+**Found on the way:** Safari kept saying "offline" while the server answered, and the app refused every song that was not saved. Fixed in `network.js`; the new check fails on `d901eac` and passes now.
+
+**Also found:** a song you queued could be missing after a refresh, when Flow had lined up the same one (AH-B28). It showed as a rare failure of "refresh keeps queue". Fixed; the new check fails without the change.
+
+**iPhone simulator with `network.js`:** 12 of 12 playback checks passed, before and after merging the new karaoke and search (`4fc61fb`). A planted jump makes the two-hour test fail at once.
+
+**Still open (AH-B29):** on a slow processor the next song comes 0.3 to 0.5 s late on the desktop; about 0.04 s at full speed. GitHub's gapless check fails at random because of it. On `4fc61fb` the karaoke check "skipping with the phone locked" also failed once there; it passes 3 of 3 on the Mac.
+
+**GitHub:** the playback checks now run one browser at a time on four machines, with the same limits. All of them passed on `9ab7b65`, plus karaoke and podcasts, which GitHub did not run before.
+
+Real iPhone: physical device required.
+
 ## Sheet that could stay half open, 29 December
 
 Found by hand on the iPhone 18 Pro simulator: touch Now Playing while it is still moving, slide sideways, let go, and it stayed part-way. Cause: a drawing still due from the finger kept the movement from starting again (`release` in `room.js`). The new check in "the sheet: …" fails on `2bb95d4` and passes with the fix. On the simulator the same gestures now end shut, pulling up from the scrub line opens the sheet without moving the song, and sideways scrubs. The 12 iPhone playback checks passed on `2bb95d4`. Real iPhone: physical device required.

@@ -98,6 +98,7 @@ All on-device, all reversible, all in the ✦ orb:
 | `void.js` | Fullscreen WebGL visualizer and kinetic lyrics (next-line preview, tap a line to jump, ❝ / Y opens a scrollable list of all lines) |
 | `lyrics.js` | Automatic lyrics (on by default, switch in Settings), the full-screen Lyrics page (❝ Lyrics tab in the top bar), and an Aa toggle that shows Hindi/Punjabi/other Indian-script lyrics in Hinglish-style English letters (on device): verified LRCLIB match (title, primary artist, duration ±3 s), device-local cache, "Wrong lyrics?" and paste-your-own |
 | `galaxy.js` | 3D sonic map of the library |
+| `taste-engine.js` | What you like, from finishes, skips, hearts, More/Less/Hide and recency (pure functions); ranks the Discovery Radar and Trending |
 | `sound.js`, `radar.js`, `acquire.js` | Your Sound taste profile, Discovery Radar, and search-to-request (MusicBrainz matches → explicit authorization → private pipeline) with an Incoming tray |
 | `soundprint.js` | Private context model of the sound you finish vs skip (hour, session momentum), with plain-language reasons; real-data sound glyphs on library rows |
 | `sleeves.js`, `stage.js` | Living sleeves (generative cover art drawn from each track's measured sound; plain provisional sleeves until analysed) and the living Now Playing stage (Vivid/Calm) |
@@ -192,7 +193,11 @@ Music DNA reads available journal events, merging device and synced entries by e
 
 ### Black Studio and Daily Radio
 
-On Home, move through the five spotlight slots with the arrow buttons. Play or favorite the displayed track and scroll through Quick picks. The personal mix and collection controls remain below those picks. Daily Radio is also available from Music DNA → Radio and Features. Familiar, Blend and Explore set discovery targets. Snoozes and the discovery selection stay in this browser. The listening journal, playback engine and vault are unchanged.
+Home opens on a pile of sleeves. The top one is what to play now, with the reason: the song you stopped in the middle of, or the first pick from your listening. **Play** starts it and goes on down the pile; **Another**, or a flick, passes it, and **Back** takes that back. Below come Jump back in (filled up with the albums you last heard), New this week, your pins, Daily Radio and playlists. The numbers are last.
+
+A cover is one object everywhere: tap it and it travels to its page, **‹** takes it back, and playing a song sends its cover to the player. In Now Playing, flick the cover left for the next song and right for the one before. Playlists and mixes are piles of the covers they really hold. With Reduce Motion nothing travels.
+
+There are four places: Home, Library, Playlists and For you. Everything else is under **More** (☰ on a phone): trending, podcasts, requests, adding music, Ask, the DJ, Music DNA and the other tools. In a list, a song’s menu and Up next, **···** opens what you need less often. Search also takes questions, and ⌘K opens Ask.
 
 ### Pulse
 
@@ -210,7 +215,8 @@ Teach each Daily Radio station separately with More, Less and Never. Undo your l
 
 Open Podcasts from Quick Actions and follow a show. The app checks for episodes on launch, on return to the foreground and on reconnect when the last successful check is at least three hours old. Use Check now for an earlier refresh. Cached listings remain available if the directory fails. Publisher availability determines whether a stream plays. Closed apps do not poll for new episodes.
 
-Quick Play supports arrow keys and Enter, adapts to the phone keyboard and cancels stale searches. On narrow screens swipe Daily Radio to browse stations. Landscape phones keep spotlight actions alongside the title. See [listening features](docs/TASTE-JOURNAL.md) for volume matching, automatic visuals and saved moments.
+Quick Play supports arrow keys and Enter, adapts to the phone keyboard and cancels stale searches. On narrow screens swipe Daily Radio to browse stations. Landscape phones keep the pile beside its title. See [listening features](docs/TASTE-JOURNAL.md) for volume matching, automatic visuals and saved moments.
+
 
 ### Intelligence and Apple Watch upgrade
 

@@ -65,7 +65,7 @@
  out.addEventListener('timeupdate', () => { if (Date.now() - told > 5000) { report(); place(); } if (!document.hidden) time(); });
  for (const e of ['play', 'playing', 'pause', 'waiting', 'seeked', 'durationchange']) out.addEventListener(e, () => { if (!item) return; if (e === 'pause' || e === 'seeked') report(); try { if (ms) ms.playbackState = out.paused ? 'paused' : 'playing'; } catch {} place(); paint(); });
  out.addEventListener('ended', () => { report(true); if (beside(list, item?.id, 1) && !long()) step(1); else if (!long()) close(); });
- out.addEventListener('error', () => { if (!item || !out.getAttribute('src')) return; toast(navigator.onLine === false ? 'You’re offline. Saved episodes still play' : 'The sound for “' + item.title + '” isn’t available right now'); paint(); });
+ out.addEventListener('error', () => { if (!item || !out.getAttribute('src')) return; toast((globalThis.AfterhoursNetwork?.offline() ?? navigator.onLine === false) ? 'You’re offline. Saved episodes still play' : 'The sound for “' + item.title + '” isn’t available right now'); paint(); });
  addEventListener('pagehide', () => report());
 
  // ---------- the bar, in the place of the song player while something here is on ----------
@@ -126,5 +126,5 @@
  const country = (() => { try { if (/Calcutta|Kolkata/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '')) return 'in'; const r = new Intl.Locale(navigator.language).region; return /^[A-Z]{2}$/.test(r || '') ? r.toLowerCase() : 'us'; } catch { return 'us'; } })();
  const placeName = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(country.toUpperCase()); } catch { return country.toUpperCase(); } })();
  async function json(url) { const c = new AbortController(), t = setTimeout(() => c.abort(), 15000); try { const r = await fetch(url, { signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw Error('answered ' + r.status); return await r.json(); } finally { clearTimeout(t); } }
- G.AfterhoursOutside = Object.freeze({ play, pause, resume, close, seek, cover, json, country, placeName, paint: draw, page: (k, p) => { pages[k] = p; }, owns: v => kindOf(v) in pages, title: v => kindOf(v) in pages ? pages[kindOf(v)].title(v) : null, on: id => !!item && (id === undefined || item.id === id), playing: id => !!item && item.id === id && !out.paused, state: () => ({ id: item?.id || null, at: out.currentTime, duration: out.duration, playing: !!item && !out.paused, rate: out.playbackRate }) });
+ G.AfterhoursOutside = Object.freeze({ play, pause, resume, close, seek, cover, json, country, placeName, paint: draw, repaint: paint, page: (k, p) => { pages[k] = p; }, owns: v => kindOf(v) in pages, title: v => kindOf(v) in pages ? pages[kindOf(v)].title(v) : null, on: id => !!item && (id === undefined || item.id === id), playing: id => !!item && item.id === id && !out.paused, state: () => ({ id: item?.id || null, at: out.currentTime, duration: out.duration, playing: !!item && !out.paused, rate: out.playbackRate }) });
 })(typeof window === 'undefined' ? globalThis : window);

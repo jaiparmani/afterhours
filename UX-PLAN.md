@@ -20,7 +20,7 @@ Afterhours should feel like one intelligent music player, not a gallery of AI mo
 
 - Record-sleeve editorial direction: deep ink, muted graphite, soft sage/lime as the action color; only the current hero carries the strongest visual treatment.
 - Use the existing Space Grotesk and DM Sans to retain the brand's recognizability. Large editorial headline on the home sleeve and compact, readable labels elsewhere; no competing neon interface or floating module menu.
-- Home has one primary action, two compact listening signals, and up to four explainable song previews. The rest of the library is one scrollable collection view, not duplicated cards.
+- Home has one primary action: the sleeve on top of the pile (`pile.js`). What follows it is listed with a reason for each song. Listening numbers come last, and the full song list lives in Library.
 - Mobile: five familiar bottom destinations, a persistent mini-player, touch-friendly contextual controls, no floating orb obscuring controls, and a calm expanded player. Desktop uses the same hierarchy and right-hand Now Playing.
 - Progressive disclosure: the full Memory, Oracle, Galaxy, and visualizer surfaces are still available at relevant entry points; they are not separate navigation destinations.
 - Preserve access to every existing module, local files, private storage, queue, lyrics, search, and settings. Do not request extra permissions or send listening history to public metadata services.
@@ -41,3 +41,10 @@ Afterhours should feel like one intelligent music player, not a gallery of AI mo
 - Queue ordering preserves IDs and duplicates, and does not start or skip playback.
 - Requested collection count is not inflated by duplicate vault entries or demo audio.
 - Phone controls remain legible, scrollable, keyboard-accessible, and free of overlay collisions.
+
+## Quiet by default
+
+- The cover is the only loud thing. The colour of the song that is on is kept for Play and for what is playing.
+- Six sizes of type and three colours of text. No outlines around things; space does the grouping.
+- A page shows one main action. The rest opens with ···, or shows on hover and keyboard focus. On touch screens everything a row can do stays visible.
+- A new tool goes under More by itself (a button in `.ah-chips`, `#experienceLibraryTools` or `.dna-launch`). It does not get a place on every screen.

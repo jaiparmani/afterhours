@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-12-27",
+ "updated": "2026-12-30",
  "note": "Source of truth. docs/ROADMAP-24-MONTHS.md and docs/BUG-TRACKER.md are generated: node scripts/docs.mjs",
  "items": [
   {
@@ -335,20 +335,98 @@
    "description": "Two sightings. In a 22 min run the clock ran 2.6 s ahead while the sound stood still. In the soak of 26 December the first hour was clean; once the script began to seek and pause, the measured sound was 1.07 s behind the clock four times. In the second soak (01a3675) 88 minutes were clean; when the Mac became overloaded (load over 50) there were repeats of 0.4 to 1.5 s and one reading 1.17 s late, without any seek, reload or play by the app at those moments",
    "priority": "P2",
    "component": "iOS media player",
-   "status": "open",
+   "status": "done",
    "dependencies": [],
    "reproduction": "Overload the Mac while the simulator plays",
    "expected": "Clock and sound stop together",
    "actual": "Once in 22 min: sound stopped at 47.3 s, clock ran to 49.9 s, then returned. Heard as a gap, not a repeat",
    "rootCause": "Overload of the simulator is the likely cause, not proven. A page without any Afterhours code gave the same short repeats (0.45, 1.05 and 2.17 s in 10 minutes) under the same load. On a calmer Mac that page stayed exact for over an hour and then through 560 seeks, pauses and plain readings",
-   "implementation": "None. A new two-hour soak on a quiet Mac decides it; REPEATS=10 bare.ios.mjs is the control",
+   "implementation": "No app change. The two-hour test of 29 December (d901eac, iPhone 18 Pro simulator, quiet Mac) decided it",
    "acceptanceCriteria": [
     "Clock and sound stop together"
    ],
    "testingRequirements": [
     "continuity.ios.mjs (SOAK)"
    ],
-   "evidence": "soaks of 26 December, tests/e2e/bare.ios.mjs with QUIET and with REPEATS. Since abd50b2 the soak counts only time when the Mac had room to play sound (tests/lib/spare.cjs); no clean two-hour run yet.",
+   "evidence": "soaks of 26 December, tests/e2e/bare.ios.mjs with QUIET and with REPEATS. Since abd50b2 the soak counts only time when the Mac had room to play sound (tests/lib/spare.cjs); no clean two-hour run yet.; soak of 29 December: 120 counted minutes, 532 readings, 139 songs, 0 repeats, 0 out of step, 0 stuck, largest gap 0.26 s, 57 readings left out because the Mac was busy. Its first hour was untouched, the second full of seeks, pauses, skips and hiding",
+   "verification": "simulator-tested",
+   "commitReference": "",
+   "blockers": []
+  },
+  {
+   "id": "AH-B27",
+   "type": "bug",
+   "title": "Safari says offline when it is not, and songs are refused",
+   "description": "The app believed navigator.onLine. On the iPhone 18 Pro simulator it stayed false while the server answered 200, and every song that was not saved was refused",
+   "priority": "P1",
+   "component": "Connection",
+   "status": "done",
+   "dependencies": [],
+   "reproduction": "Drop the connection, bring it back, open the app: Safari can go on reporting offline",
+   "expected": "A song that can be reached plays",
+   "actual": "\"Unable to play this file\" for every song that is not saved",
+   "rootCause": "blocked() in playback.js, and the downloads, trusted navigator.onLine without testing it",
+   "implementation": "network.js owns the answer: when Safari says offline, a tiny uncached request that the service worker never answers decides; asked again every 10 s while that lasts",
+   "acceptanceCriteria": [
+    "A reachable song plays while Safari says offline",
+    "A real loss still says so"
+   ],
+   "testingRequirements": [
+    "tests/network.test.cjs",
+    "playback.e2e.mjs \"Safari says offline\""
+   ],
+   "evidence": "The browser check fails on d901eac and passes with network.js. Real iPhone: physical device required",
+   "verification": "automated-tested",
+   "commitReference": "",
+   "blockers": []
+  },
+  {
+   "id": "AH-B28",
+   "type": "bug",
+   "title": "A song you queued can be missing from Up next after a refresh",
+   "description": "When a list set as a whole contained the song Flow had lined up by itself, that song was left out every time the queue was saved",
+   "priority": "P1",
+   "component": "Queue",
+   "status": "done",
+   "dependencies": [],
+   "reproduction": "Flow lines up a song; set a list that contains it (Ask, memory replay, a mix); refresh",
+   "expected": "The whole list is back",
+   "actual": "That song is gone",
+   "rootCause": "persist() in app.js left out Flow's own pick without asking AfterhoursQueue.yours()",
+   "implementation": "persist() keeps every song that is yours",
+   "acceptanceCriteria": [
+    "Queued by any door, the song is there once and saved at once"
+   ],
+   "testingRequirements": [
+    "playback.e2e.mjs \"the song Flow lined up\""
+   ],
+   "evidence": "The check fails for set() before the change and passes after it. First seen as a rare failure of \"refresh keeps queue\"",
+   "verification": "automated-tested",
+   "commitReference": "",
+   "blockers": []
+  },
+  {
+   "id": "AH-B29",
+   "type": "bug",
+   "title": "Short silence between songs on a slow computer",
+   "description": "With a processor slowed 6 times, the next song sounds 270 to 480 ms late; at full speed the gap is about 40 ms. Desktop path only: the iPhone switches another way",
+   "priority": "P2",
+   "component": "Desktop playback",
+   "status": "in progress",
+   "dependencies": [],
+   "reproduction": "The gapless check with Emulation.setCPUThrottlingRate 6; at random on GitHub",
+   "expected": "No gap to hear",
+   "actual": "270 to 480 ms of silence",
+   "rootCause": "The next player is started 45 ms before the end. On a slow processor the browser needs several hundred ms to start it. The profile shows no single long task; sleeves.js and sonic.js keep working all the time",
+   "implementation": "Idea: start earlier by as much as the last starts really took, silent until the change; and rest the cover and wave drawing around a change",
+   "acceptanceCriteria": [
+    "Under 120 ms with the processor slowed 6 times",
+    "No doubled sound at full speed"
+   ],
+   "testingRequirements": [
+    "the gapless check, also slowed"
+   ],
+   "evidence": "Silence between songs, 4x slower processor: 0-80 ms; 6x: 95-210 ms (was 240-340, first change 460-680); normal speed 0-20 ms. The next song starts as early as this device needs, measured at each change and kept, at most 0.35 s; if it starts sooner than expected the old song fades out, so both sound for under 0.2 s. Flow works in slices (flow.js) and the journal redraws once (studio.js): with 12,000 songs the longest task at a change went from 0.9 s to 0.15 s at 4x",
    "verification": "open",
    "commitReference": "",
    "blockers": []
@@ -1101,9 +1179,9 @@
    "milestone": "M3 Personalization (7–9)",
    "epic": "Personalization",
    "priority": "P2",
-   "status": "todo",
+   "status": "done",
    "userProblem": "Home shows statistics before music",
-   "solution": "Resume, today’s mix, recently added and the last albums first; numbers below",
+   "solution": "A pile of sleeves: the song you stopped or today’s first pick on top, Play goes on down the pile; then jump back in, new this week, stations; numbers last",
    "impact": 3,
    "confidence": 0.7,
    "effortDays": 3,
@@ -1124,7 +1202,7 @@
     "Remove low-value cards",
     "Measure"
    ],
-   "evidence": "",
+   "evidence": "pile.js; tests/pile.test.cjs; playback.e2e.mjs (Home: the pile)",
    "commitReference": "",
    "blockers": []
   },
@@ -1851,6 +1929,46 @@
    ],
    "evidence": "45 browser checks with stand-ins; real Apple, Audius and podcast hosts played once in Chromium",
    "commitReference": "agent/claude/new-music",
+   "blockers": []
+  },
+  {
+   "id": "AH-R34",
+   "type": "enhancement",
+   "title": "Discovery that follows your taste",
+   "description": "The Discovery Radar and Trending rank by what you finish, skip, heart and hide, and find artists that listeners of your favourites also play",
+   "milestone": "M3 Personalization (7–9)",
+   "epic": "Personalization",
+   "priority": "P2",
+   "status": "done",
+   "userProblem": "The Radar ranked artists by raw starts: skips, hearts and More, Less and Hide did not count, one artist could fill a row, and “related” meant band members",
+   "solution": "taste-engine.js, shared by radar.js and trending.js; similar artists from ListenBrainz through the Worker; seeds and finds rotate by day; best-known songs first; at most two songs an artist",
+   "impact": 5,
+   "confidence": 0.7,
+   "effortDays": 1,
+   "risk": 1,
+   "complexity": "medium",
+   "dependencies": [],
+   "risks": "ListenBrainz may change its address; the Radar then uses MusicBrainz links as before",
+   "acceptanceCriteria": [
+    "An artist you keep skipping is never a starting point",
+    "Hide, Less, More and hearts change what is found",
+    "Every pick says why"
+   ],
+   "testingRequirements": [
+    "tests/taste-engine.test.cjs",
+    "tests/similar-artists.test.mjs",
+    "tests/e2e/radar.e2e.mjs"
+   ],
+   "platformLimitations": "Needs some listening history",
+   "successMetric": "More requests and fewer “Not for me” per scan",
+   "tasks": [
+    "Taste",
+    "Similar artists",
+    "Radar",
+    "Trending"
+   ],
+   "evidence": "Automated-tested with a made-up history; not measured on the owner's real listening",
+   "commitReference": "agent/claude/discovery-taste",
    "blockers": []
   }
  ]

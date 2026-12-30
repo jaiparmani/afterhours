@@ -218,4 +218,3 @@
  W.AfterhoursForesight = { open, close, risk, estimate, propose };
  W.AfterhoursHub?.register({ id: 'foresight', label: 'Foresight', icon: '◬', hint: 'Predict skips before they happen', order: 70, open });
 })(typeof window === 'undefined' ? globalThis : window);
-
