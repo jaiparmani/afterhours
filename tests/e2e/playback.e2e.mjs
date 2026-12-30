@@ -20,6 +20,25 @@ const toRow=async(p,i)=>{await p.evaluate(i=>{const b=document.getElementById('r
 const rowsWrong=p=>p.evaluate(()=>window.__wrong=()=>{const l=__list,b=document.getElementById('rows').getBoundingClientRect(),r=[...document.querySelectorAll('#rows tr[data-id]')].filter(r=>{const q=r.getBoundingClientRect();return q.bottom>0&&q.top<innerHeight}),i=r.map(r=>r.ariaRowIndex-2);if(b.top>=innerHeight||b.bottom<=0)return '';if(!r.length)return 'blank at '+scrollY;
  if(i.some((x,k)=>k&&x!==i[k-1]+1))return 'hole '+i;const bad=r.findIndex((r,k)=>l[i[k]].id!==r.dataset.id);if(bad>=0)return 'wrong song in row '+i[bad];const top=r[0].getBoundingClientRect().top,end=r.at(-1).getBoundingClientRect().bottom;return top>Math.max(0,b.top)+1?'blank above '+top:end<Math.min(innerHeight,b.bottom)-1?'blank below '+end:''});
 const tests={
+ async 'web Watch controls: real media session handlers advance through rapid Next presses'(p,rig){
+  await p.setViewportSize({width:390,height:844});
+  await p.evaluate(()=>{settings.shuffle=false;settings.autoNext=false;view='all';render();AfterhoursQueue.set(['Long 01','Long 02','Long 03','Long 04'].map(n=>T.byTitle(n).id));document.getElementById('watchProfile').click()});
+  assert.equal(await p.evaluate(()=>AfterhoursDevices.status().profile),'Apple Watch');
+  await play(p,'Long 00');
+  await p.evaluate(()=>{window.__remoteHidden=true;document.dispatchEvent(new Event('visibilitychange'))});
+  rig.cond.ttfb=450;
+  await p.evaluate(()=>{__systemHandlers.nexttrack({});__systemHandlers.nexttrack({});__systemHandlers.nexttrack({})});
+  await p.waitForFunction(()=>current?.title==='Long 03'&&!audio.paused&&audio.readyState>=3&&audio.currentTime>.2&&!AfterhoursBackground.state().silent,null,{timeout:26000});
+  assert(await moving(p),'the final selected song really plays');
+  assert.equal(await p.evaluate(()=>audio.loop),false,'a real song does not inherit the bridge loop');
+  assert.equal(await p.evaluate(()=>navigator.mediaSession.metadata.title),'Long 03');
+  await p.evaluate(()=>__systemHandlers.pause({}));await p.waitForFunction(()=>audio.paused);
+  assert.match(await p.textContent('#watchRemote'),/Pause/);
+  await p.evaluate(()=>__systemHandlers.seekto({seekTime:10}));await p.waitForFunction(()=>Math.abs(audio.currentTime-10)<.4);
+  await p.evaluate(()=>__systemHandlers.play({}));await p.waitForFunction(()=>!audio.paused&&audio.currentTime>10.1);
+  assert.equal(await p.evaluate(()=>navigator.mediaSession.metadata.artist),await p.evaluate(()=>current.artist));
+  await p.evaluate(()=>__systemHandlers.stop({}));await p.waitForFunction(()=>audio.paused);
+ },
  async 'search: find an instrumental of a song already in the library'(p){
   await p.route(u=>u.hostname==='itunes.apple.com',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({results:[{wrapperType:'track',kind:'song',trackName:'Long 01',artistName:'Fixture Artist',collectionName:'Fixture Album',artistId:101,collectionId:201,trackTimeMillis:60000},{wrapperType:'track',kind:'song',trackName:'Long 01',artistName:'Fixture Artist',collectionName:'Instrumental Versions',artistId:101,collectionId:202,trackTimeMillis:60000}]})}));
   await p.evaluate(()=>{const t=T.byTitle('Long 01');t.artist='Fixture Artist';view='all';render();AfterhoursConnect.openTrack(t)});
@@ -660,7 +679,13 @@ const tests={
 const [part,of]=(process.env.PART||'1/1').split('/').map(Number); // PART=1/3: every third check, starting with the first
 const todo=Object.entries(tests).filter(([n])=>!process.argv[2]||n.includes(process.argv[2])).filter((_,i)=>i%of===part-1);let bad=0;const total=todo.length;
 const lane=async(jobs)=>{while(jobs.length){const [name,fn]=jobs.shift(),rig=await startRig({root:process.env.APP||undefined,vault:name.startsWith('passages')?shaped:name.startsWith('large')?big:name.startsWith('synced')?linked:vault,net:{ttfb:250,mbps:80}}),b=await launch(rig);
- try{const p=await open(b.ctx,rig);await Promise.race([fn(p,rig,b),sleep(60000).then(()=>{throw Error('test took over 60 s')})]);assert.deepEqual(p.errors,[],'page errors');console.log('ok   '+name);}catch(e){bad++;console.log('FAIL '+name+'\n     '+String(e.message).slice(0,2500));}finally{await b.close().catch(()=>{});rig.stop();}}};
+ try{if(name.startsWith('web Watch controls:')) await b.ctx.addInitScript(()=>{
+  // Browser-dispatched system callbacks on the mobile engine, not a physical Watch test.
+  Object.defineProperty(navigator,'userAgent',{get:()=> 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/605.1.15'});
+  Object.defineProperty(document,'hidden',{get:()=>!!window.__remoteHidden});
+  window.__systemHandlers={};const set=navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
+  navigator.mediaSession.setActionHandler=(a,h)=>{window.__systemHandlers[a]=h;return set(a,h)};
+ });const p=await open(b.ctx,rig);await Promise.race([fn(p,rig,b),sleep(60000).then(()=>{throw Error('test took over 60 s')})]);assert.deepEqual(p.errors,[],'page errors');console.log('ok   '+name);}catch(e){bad++;console.log('FAIL '+name+'\n     '+String(e.message).slice(0,2500));}finally{await b.close().catch(()=>{});rig.stop();}}};
 // Shared GitHub runners are CPU-limited; fewer concurrent audio browsers prevents scheduler stalls from masquerading as playback gaps. All checks still run.
 const timed=todo.filter(([name])=>name.startsWith('gapless:')||name.startsWith('the browser restarting the service worker'));
 const rest=todo.filter(test=>!timed.includes(test));

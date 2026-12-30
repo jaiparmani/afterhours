@@ -153,13 +153,14 @@
     } catch { return null; }
   }
   function source() {
-    const l = (typeof playSource === 'function' ? playSource() : typeof list === 'function' ? list() : tracks).filter(playable);
-    return l.length ? l : tracks.filter(playable);
+    const l = (typeof playSource === 'function' ? playSource() : typeof list === 'function' ? list() : tracks).filter(available);
+    return l.length >= 2 ? l : tracks.filter(available);
   }
   // app.js play history (nearest first): Next after Previous returns to the same songs, Previous goes back to what played.
+  const available = t => !!t && (typeof can === 'function' ? can(t) : playable(t));
   const userQ = () => { try { return typeof userQueued === 'function' ? userQueued() : false; } catch { return false; } };
   function hist(name) {
-    try { const st = name === 'histFwd' ? histFwd : histBack; return st.slice().reverse().map(trackBy).filter(t => t && playable(t)); } catch { return []; }
+    try { const st = name === 'histFwd' ? histFwd : histBack; return st.slice().reverse().map(trackBy).filter(available); } catch { return []; }
   }
   function prevGuess() {
     try {
@@ -179,7 +180,7 @@
   let pending = null;
   function candidates(action) {
     const c = cur() || loadingNow(); if (!c) return [];
-    const out = [], seen = new Set([c.id]); let add = (t, q = 0) => { if (t && !seen.has(t.id) && playable(t)) { seen.add(t.id); out.push({ t, q }); } };
+    const out = [], seen = new Set([c.id]); let add = (t, q = 0) => { if (t && !seen.has(t.id) && available(t)) { seen.add(t.id); out.push({ t, q }); } };
     const l = source(), i = l.findIndex(t => t.id === c.id), n = l.length;
     if (action === 'previoustrack' || !userQ()) hist(action === 'nexttrack' ? 'histFwd' : 'histBack').forEach(t => add(t)); // your queue beats forward history, like app.js next()
     if (action === 'nexttrack') {
@@ -214,7 +215,8 @@
     v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
     return (silentURL = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })));
   }
-  const onSilence = () => !!silentURL && (a.currentSrc || a.src) === silentURL;
+  // src is assigned synchronously; currentSrc can still name the old silent clip during loadstart.
+  const onSilence = () => !!silentURL && (a.src || a.currentSrc) === silentURL;
   function hush(on) {
     if (!!on === hushed) { if (on && a.paused) a.play().catch(() => {}); return; }
     hushed = !!on;
@@ -230,7 +232,7 @@
   function keepAlive() {
     try { hush(true); return true; } catch { return false; }
   }
-  function restore() {
+  function restore(p = pending) {
     const g = gap; hush(false); gap = null;
     const c = cur(), ms = navigator.mediaSession;
     if (g && c && c.id === g.id && onSilence()) { // the old song was replaced by silence: bring it back where it was
@@ -244,26 +246,29 @@
       };
       a.addEventListener('loadedmetadata', seek);
       setTimeout(() => a.removeEventListener('loadedmetadata', seek), 30000);
-      playTrack(c); return;
+      playTrack(c, p?.wantPlay !== false); return;
     }
     if (!c || !ms || typeof MediaMetadata === 'undefined') return;
-    try { ms.metadata = new MediaMetadata({ title: c.title || 'Afterhours', artist: c.artist || '', album: c.album || 'Afterhours', artwork: pending?.art || [] }); } catch {}
+    try { ms.metadata = new MediaMetadata({ title: c.title || 'Afterhours', artist: c.artist || '', album: c.album || 'Afterhours', artwork: p?.art || [] }); } catch {}
   }
-  function commit(p) {
+  function commit(p, prepared) {
     pending = null;
-    const pausedNow = hushed && a.paused;
+    const pausedNow = p.wantPlay === false || (p.wantPlay !== true && hushed && a.paused);
     const { t, q } = p.list[p.at];
+    // The queue or offline availability may have changed while this target decrypted.
+    if (!available(t)) { restore(p); return; }
     try { if (q && Array.isArray(queue)) { window.AfterhoursQueue.take(0, q); if (typeof persist === 'function') persist(); } } catch {}
     try { if (p.action === 'nexttrack') shuffleNext = null; } catch {}
-    if (typeof navigate === 'function') navigate(t, p.action === 'nexttrack' ? 'next' : 'prev'); else playTrack(t);
+    hush(false); // real audio must never inherit the silent bridge loop
+    if (typeof navigate === 'function') navigate(t, p.action === 'nexttrack' ? 'next' : 'prev', !pausedNow, prepared); else playTrack(t, !pausedNow, false, prepared);
     if (pausedNow) { try { loadPaused = true; } catch {} a.pause(); } // the silent clip stops looping once the new song is in the player (loadstart)
   }
   function gapless(action, handler) {
     return async details => {
-      if (!pending && window.AfterhoursDevices?.remote?.(action)) return;
+      if (window.AfterhoursDevices?.remote?.(action, !!pending) && !pending) return;
       if (pending && pending.action !== action) { // e.g. previous while next loads: stay
-        const back = pending.from; if (!back) restore(); pending = null;
-        if (back) playTrack(back); return;
+        const p = pending, back = p.from; pending = null;
+        if (!back) restore(p); else playTrack(back, p.wantPlay !== false); return;
       }
       if (!pending) {
         if (!document.hidden || a.paused || !(cur() || loadingNow()) || typeof playTrack !== 'function') return handler(details);
@@ -271,24 +276,47 @@
         const list = candidates(action); if (!list.length) return handler(details);
         // Pressed again while playTrack() is still fetching the last target: drop that load, this press goes past it.
         const from = cur() ? null : loadingNow(); if (from) playRequest++;
-        pending = { action, list, at: 0, from, req: req(), art: navigator.mediaSession?.metadata?.artwork ? [...navigator.mediaSession.metadata.artwork] : [] };
+        pending = { action, list, at: 0, from, req: req(), wantPlay: null, art: navigator.mediaSession?.metadata?.artwork ? [...navigator.mediaSession.metadata.artwork] : [] };
       } else if (pending.at + 1 < pending.list.length) pending.at++;
       const p = pending, at = p.at, t = p.list[at].t;
       showLoading(t);
       V()?.focus?.(t.vault, cur()?.vault); // songs skipped past stop downloading
-      if (t.vault && V()?.heldNow?.(t.vault)) { commit(p); return; } // already in memory: switch inside this press
+      const ready = t.vault && V()?.heldNow?.(t.vault);
+      if (ready) { commit(p, ready); return; } // already in memory: switch inside this press
+      let prepared = null, timeout;
       try {
         if (t.vault && V()?.holdBlob) {
-          const hp = V().holdBlob(t.vault).then(() => 1, () => 1), wait = ms => new Promise(r => setTimeout(() => r(0), ms));
-          if (pending === p) hush(true); // synchronously, still inside the remote command
-          await Promise.race([hp, wait(25000)]);
+          const hp = V().holdBlob(t.vault).catch(() => null);
+          // Remain in the user-initiated media session during the decrypt; never restart
+          // the bridge after a later Pause. Keep the actual prepared blob for the handoff,
+          // even if iOS changes visibility or a prefetch evicts it from the held cache.
+          if (pending === p && p.wantPlay !== false) hush(true);
+          prepared = await Promise.race([hp, new Promise(r => { timeout = setTimeout(() => r(null), 25000); })]);
         }
-      } catch {}
+      } catch {} finally { clearTimeout(timeout); }
       if (pending === p && req() !== p.req) { pending = null; return; }
-      if (pending === p && p.at === at) commit(p);
+      if (pending !== p || p.at !== at) return;
+      if (t.vault && !prepared) {
+        // A failed/expired prefetch must not commit an empty source or leave the
+        // widget stuck on a loading title. Return to the previous logical track.
+        const back = p.from;
+        pending = null;
+        if (back) { hush(false); playTrack(back, p.wantPlay !== false); }
+        else restore(p);
+        try { toast('Could not load the next song. Try Next again.'); } catch {}
+        return;
+      }
+      commit(p, prepared);
     };
   }
-  window.AfterhoursSkip = Object.freeze({ loading: () => !!pending });
+  window.AfterhoursSkip = Object.freeze({
+    loading: () => !!pending,
+    transport: action => {
+      if (!pending) return;
+      pending.wantPlay = action === 'play';
+      try { navigator.mediaSession.playbackState = pending.wantPlay ? 'playing' : 'paused'; } catch {}
+    }
+  });
   const ms = navigator.mediaSession;
   if (ms?.setActionHandler) {
     const set = ms.setActionHandler.bind(ms);

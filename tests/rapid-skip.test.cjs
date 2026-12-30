@@ -11,7 +11,7 @@ const tick = async () => { for (let i = 0; i < 30; i++) await null; };
 function make(hidden, ready = []) {
   const held = [...ready]; // like vault.js: a fetched song stays in memory
   const L = {}, handlers = {}, seen = [], gates = {}, played = [];
-  let md = null, state = 'none', emptied = 0;
+  let md = null, state = 'none', emptied = 0, streams = 0;
   const fire = k => (L[k] || []).forEach(f => f());
   const audio = { _src: 'blob:old', get src() { return this._src; }, set src(v) { this._src = v; this.paused = true; Promise.resolve().then(() => fire('loadstart')); }, get currentSrc() { return this._src; },
     currentTime: 50, paused: false, muted: false, loop: false, duration: 200, error: null,
@@ -24,13 +24,13 @@ function make(hidden, ready = []) {
     MediaMetadata: function (m) { Object.assign(this, m); }, URL: Object.assign(function (p, b) { this.href = b + p; }, { createObjectURL: b => b.id ? 'blob:' + b.id : 'blob:silence', revokeObjectURL() {} }),
     setTimeout: (f, n) => { if (n === 150) Promise.resolve().then(f); return 0; }, clearTimeout() {}, addEventListener() {}, dispatchEvent() {}, Event: function () {}, CustomEvent: function () {}, AbortController, performance, Math, audio, Blob, ArrayBuffer, DataView,
     playable: () => true, playSource: () => all, trackBy: id => all.find(t => t.id === id), persist() {}, save() {}, loadLyrics() {}, toast() {},
-    AfterhoursVault: { holdBlob: fetchBlob, audioBlob: fetchBlob, openStream: async () => null, closeStream() {} } };
+    AfterhoursVault: { holdBlob: fetchBlob, audioBlob: fetchBlob, openStream: async () => { streams++; return null; }, closeStream() {} } };
   ctx.window = ctx; ctx.all = all; vm.createContext(ctx);
   vm.runInContext(`let current=all[0],tracks=all,queue=[],settings={},recent=[],playRequest=1,pendingPlayTiming=null,vaultFetch=null,objectURL=null,mediaTrack=null;
 ${syncSrc}\nfunction renderNow(){syncMediaSession()}\nfunction render(){renderNow()}\n${appSrc}\nrenderNow();`, ctx);
   require('./lib/queue-door.cjs')(ctx);
   vm.runInContext(read('background.js'), ctx);
-  return { ctx, audio, ms, handlers, seen, played, press: a => handlers[a]({}), cur: () => vm.runInContext('current&&current.id', ctx), loading: () => vm.runInContext('loadingTrack&&loadingTrack.id', ctx), emptied: () => emptied,
+  return { ctx, audio, ms, handlers, seen, played, press: a => handlers[a]({}), cur: () => vm.runInContext('current&&current.id', ctx), loading: () => vm.runInContext('loadingTrack&&loadingTrack.id', ctx), emptied: () => emptied, streams: () => streams,
     open: async id => { held.push(id); (gates[id] || []).forEach(g => g.res()); await tick(); }, fail: async id => { (gates[id] || []).forEach(g => g.rej(Error('net'))); await tick(); } };
 }
 const alive = (s, m) => {
@@ -52,10 +52,23 @@ const alive = (s, m) => {
   }
   { // locked, first target already in memory, second tap lands before the switch has finished
     const s = make(true, ['t2']); s.seen.length = 0; s.press('nexttrack');
-    for (let i = 0; i < 200 && s.loading() !== 't2'; i++) await null;
-    assert.strictEqual(s.loading(), 't2'); s.press('nexttrack'); await tick();
+    for (let i = 0; i < 200 && s.loading() !== 't2' && s.cur() !== 't2'; i++) await null;
+    assert(s.loading() === 't2' || s.cur() === 't2', 'prepared track handed off without a second fetch'); s.press('nexttrack'); await tick();
     assert.strictEqual(s.ms.metadata.title, 'Song 3'); alive(s, 'mid-switch');
     await s.open('t3'); assert.strictEqual(s.cur(), 't3'); assert(!s.audio.muted); alive(s, 'mid-switch done');
+  }
+  { // the widget command began hidden, then iOS made the page visible before decrypt completed.
+    const s = make(true); s.press('nexttrack'); await tick(); s.ctx.document.hidden = false;
+    await s.open('t2'); assert.strictEqual(s.cur(), 't2'); assert.strictEqual(s.audio.src, 'blob:t2');
+    assert(!s.audio.loop && !s.audio.paused, 'prepared audio, not an empty stream, actually starts');
+    assert.equal(s.streams(), 0, 'no second streaming request after successful remote decrypt');
+  }
+  { // Pause during decrypt, then another Next: don't restart the silent bridge or audible target.
+    const s = make(true); s.press('nexttrack'); await tick();
+    s.ctx.AfterhoursSkip.transport('pause'); s.audio.pause();
+    s.press('nexttrack'); await tick(); assert(s.audio.paused);
+    await s.open('t2'); await s.open('t3');
+    assert.strictEqual(s.cur(), 't3'); assert.strictEqual(s.audio.src, 'blob:t3'); assert(s.audio.paused && !s.audio.loop);
   }
   { // open app: previous while loading steps back from the loading song
     const s = make(false); s.press('nexttrack'); s.press('nexttrack'); await tick(); s.press('previoustrack'); await tick();
