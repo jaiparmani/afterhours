@@ -375,6 +375,7 @@ ${versionMode || explicitVersion(query) ? '<div class="fa-note">Catalogue metada
   const settled = async () => { const t = Date.now(); while (held && Date.now() - t < 3000) await new Promise(r => setTimeout(r, 30)); };
 
   async function run(query, limit = FIRST) {
+    if (W.AfterhoursPersonalSearch?.parseIntent(query)) { clearTimeout(timer); ctrl?.abort(); versionMode = false; return unmount(); }
     const my = ++token; view = null;
     if (limit === FIRST) {
       shown = 20; more = false;
@@ -450,6 +451,7 @@ ${versionMode || explicitVersion(query) ? '<div class="fa-note">Catalogue metada
   function onInput() {
     clearTimeout(timer); ++token; view = null; shown = 20; more = false;
     const v = input.value.trim();
+    if (W.AfterhoursPersonalSearch?.isPrivateDraft(v)) { ctrl?.abort(); versionMode = false; W.AfterhoursAcquire?.clear?.(); return unmount(); }
     if (v.length < 2) { versionMode = false; return unmount(); }
     W.AfterhoursAcquire?.clear?.();
     skeleton(v);
