@@ -104,3 +104,14 @@ body button.vx-open {
   html.rm .experience-ready #libraryListing #playAll {padding-inline:12px}
   .searching #libraryListing > .section-head {min-height:44px}
 }
+
+/* Companion to the Vinyl control, above the artwork on phones. */
+#right .kara-direct {display:none}
+@media(max-width:720px){
+  #right.mobile-open .right-title .kara-direct {
+    display:inline-flex;align-items:center;justify-content:center;position:absolute;
+    left:8px;top:48px;min-height:44px;padding:0 14px;border:0;border-radius:24px;
+    font-size:14px;font-weight:600;background:#101013dc;color:white
+  }
+  #right.mobile-open .right-title .kara-direct[aria-pressed=true] {background:var(--lamp);color:var(--on-lamp)}
+}
