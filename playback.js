@@ -118,7 +118,7 @@
   }
   // ---------- gapless and crossfade ----------
   const CK = 'afterhours:crossfade-v1'; let crossfade = clamp(+read(CK, 0) || 0, 0, 12), gapless = !IOS;
-  const tail = IOS ? null : new Audio(); let tailURL = null, tailFor = null, timer = 0, sync = 0, fader = 0, switching = false, lead = .045;
+  const tail = IOS ? null : new Audio(); let tailURL = null, tailFor = null, timer = 0, sync = 0, fader = 0, switching = false, lead = .20; // startup headroom for the stable main element; tuned from observed handoffs
   const tailAlive = () => !!tail && !tail.paused && !tail.ended && tailFor === 'live';
   function stopTail(ms = 0) {
     if (!tail) return; clearInterval(sync); clearInterval(fader); clearTimeout(timer); if (gain !== 1) { gain = 1; apply(); }
@@ -158,14 +158,23 @@
   }
   const drift = () => tail.currentTime - a.currentTime;
   function fire(c, x) {
-    const n = able(); if (!n || cur()?.id !== c.id || tailFor !== c.id || tail.paused || tail.seeking || Math.abs(drift()) > .06) { note('transition-skipped', { ready: !!n, prepared: tailFor === c.id, drift: tailFor === c.id ? +drift().toFixed(3) : null }); if (tailFor === c.id) stopTail(); return; }
+    const n = able(), same = cur()?.id === c.id && tailFor === c.id;
+    if (!n || !same || tail.paused || tail.seeking || Math.abs(drift()) > .06) {
+      const left = (a.duration - a.currentTime) / (a.playbackRate || 1);
+      // A decoder may still be settling after the sync seek. If there is time left,
+      // allow it to settle instead of throwing away the prepared tail permanently.
+      if (n && same && left > Math.max(.075, x - .15)) { timer = setTimeout(() => fire(c, x), 20); return; }
+      note('transition-skipped', { ready: !!n, prepared: same, drift: same ? +drift().toFixed(3) : null });
+      if (tailFor === c.id) stopTail(); return;
+    }
     clearInterval(sync); clearTimeout(timer); tail.playbackRate = a.playbackRate; tail.muted = a.muted; const from = output(), fading = x > .3; tail.volume = from; tailFor = 'live';
     if (fading) gain = 0; const t0 = now(), started = playRequestNow(); ending = switching = true; let ok = true;
     // The normal end-of-song path runs (statistics, sleep timer, queue, Flow), just early enough for the next song to be sounding in time.
     try { a.dispatchEvent(new Event('ended')); } catch { ok = false; } finally { ending = switching = false; }
     if (!ok || playRequestNow() === started) { gain = 1; apply(); stopTail(); return; }
     apply(); note(fading ? 'crossfade' : 'gapless', { overlap: +x.toFixed(3) });
-    const begun = () => { if (!fading) { const took = (now() - t0) / 1000; if (took < .5) lead = clamp(lead * .7 + (took + .006) * .3, .015, .15); } }; a.addEventListener('playing', begun, { once: true });
+    const targetRequest = playRequestNow();
+    const begun = () => { if (!fading && playRequestNow() === targetRequest) { const took = (now() - t0) / 1000; if (took < .5) lead = clamp(lead * .7 + (took + .06) * .3, .14, .28); } }; a.addEventListener('playing', begun, { once: true });
     clearInterval(fader); fader = setInterval(() => {
       if (tailFor !== 'live') return clearInterval(fader);
       const k = clamp((now() - t0) / (x * 1000), 0, 1); tail.muted = a.muted;
@@ -176,7 +185,9 @@
   const playRequestNow = () => { try { return playRequest; } catch { return 0; } };
   if (tail) {
     tail.preload = 'auto';
-    a.addEventListener('pause', () => { if (switching || a.ended) return; if (tailAlive()) stopTail(40); else if (tailFor) stopTail(); });
+    a.addEventListener('pause', () => { // load() can queue a pause event for the old source before play() starts the new one.
+      // Only a real, current pause should stop the sounding tail.
+      if (switching || a.ended || !a.paused) return; if (tailAlive()) stopTail(40); else if (tailFor) stopTail(); });
     a.addEventListener('seeking', () => { if (!switching && tailFor && !tailAlive()) stopTail(); });
     a.addEventListener('ratechange', arm); addEventListener('afterhours:state', () => { if (!switching) { if (tailFor && !tailAlive()) { const n = able(); if (!n) stopTail(); } } });
   }
